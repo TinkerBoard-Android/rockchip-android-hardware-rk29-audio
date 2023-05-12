@@ -22,7 +22,7 @@
 #include <errno.h>
 #include "bitstream/audio_bitstream.h"
 #include "bitstream/audio_bitstream_manager.h"
-#include "alsa_audio.h"
+#include "alsa_mixer.h"
 #include <sys/time.h>
 #include <time.h>
 #include "asoundlib.h"

@@ -15,15 +15,15 @@
 */
 
 /**
- * @file alsa_audio.h
+ * @file alsa_mixer.h
  * @brief
  * @author  RkAudio
  * @version 1.0.8
  * @date 2015-08-24
  */
 
-#ifndef _AUDIO_H_
-#define _AUDIO_H_
+#ifndef _ALSA_MIXER_H_
+#define _ALSA_MIXER_H_
 
 typedef enum _AudioRoute {
     SPEAKER_NORMAL_ROUTE = 0,
@@ -120,13 +120,4 @@ int mixer_tlv_get_dB_range(unsigned int *tlv, long rangemin, long rangemax,
 int mixer_get_ctl_minmax(struct mixer_ctl *ctl, long long *min, long long *max);
 int mixer_get_dB_range(struct mixer_ctl *ctl, long rangemin, long rangemax,
                        float *dB_min, float *dB_max, float *dB_step);
-
-int route_init(void);
-void route_uninit(void);
-int route_set_input_source(const char *source);
-int route_set_voice_volume(const char *ctlName, float volume);
-int route_set_controls(unsigned route);
-void route_pcm_open(unsigned route);
-void route_pcm_card_open(int card, unsigned route);
-int route_pcm_close(unsigned route);
 #endif

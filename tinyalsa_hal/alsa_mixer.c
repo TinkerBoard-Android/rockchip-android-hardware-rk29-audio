@@ -39,7 +39,7 @@
 
 //#define LOG_NDEBUG 0
 
-#include "alsa_audio.h"
+#include "alsa_mixer.h"
 #include <cutils/log.h>
 
 #define MAX_SOUND_CARDS     10

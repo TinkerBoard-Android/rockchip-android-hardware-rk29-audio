@@ -53,9 +53,11 @@
 #define LOG_TAG "modules.spdif_1.audio_hal"
 #endif
 
-#include "alsa_audio.h"
-#include "audio_hw.h"
 #include <system/audio.h>
+
+#include "alsa_mixer.h"
+#include "alsa_route.h"
+#include "audio_hw.h"
 #include "codec_config/config.h"
 #include "utils/audio_time.h"
 

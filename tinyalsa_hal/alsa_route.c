@@ -27,7 +27,8 @@
 #include <math.h>
 
 #include <linux/ioctl.h>
-#include "alsa_audio.h"
+#include "alsa_mixer.h"
+#include "alsa_route.h"
 
 #define __force
 #define __bitwise

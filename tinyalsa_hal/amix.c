@@ -27,7 +27,7 @@
 #include <errno.h>
 #include <ctype.h>
 
-#include "alsa_audio.h"
+#include "alsa_mixer.h"
 
 
 /**
