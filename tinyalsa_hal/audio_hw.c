@@ -1153,6 +1153,11 @@ static int open_pcm(int card, int device, int index, struct stream_out *out)
     struct pcm_config *pcm_config = &pcm_config_ap_sco;
     pcm_config->rate = adev->bt_wb_speech_enabled ? 16000 : 8000;
 
+    if (out->pcm[index] && pcm_is_ready(out->pcm[index])) {
+        ALOGD("pcm is ready");
+        return 0;
+    }
+
     if (card == (int)SND_OUT_SOUND_CARD_UNKNOWN) {
         ALOGE("invalid card num.");
         return -EINVAL;
