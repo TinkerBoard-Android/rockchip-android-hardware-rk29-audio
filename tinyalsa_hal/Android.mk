@@ -15,7 +15,8 @@
 LOCAL_PATH := $(call my-dir)
 
 commonSrcFiles := \
-   utils/audio_time.c       \
+   utils/audio_time.c \
+   utils/channel.c \
    bitstream/audio_iec958.c \
    bitstream/audio_bitstream.c \
    bitstream/audio_bitstream_manager.c \

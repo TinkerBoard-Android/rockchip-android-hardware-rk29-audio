@@ -60,6 +60,7 @@
 #include "audio_hw.h"
 #include "codec_config/config.h"
 #include "utils/audio_time.h"
+#include "utils/channel.h"
 
 #include <unistd.h>
 #include <fcntl.h>
@@ -70,10 +71,6 @@
 #define ARRAY_SIZE(a) (sizeof(a) / sizeof((a)[0]))
 #define SND_CARDS_NODE          "/proc/asound/cards"
 #define SAMPLECOUNT 441*5*2*2
-
-#define CHR_VALID (1 << 1)
-#define CHL_VALID (1 << 0)
-#define CH_CHECK (1 << 2)
 
 #define HDMI_BITSTREAM_BYPASS "ELD Bypass Switch"
 
@@ -1042,61 +1039,6 @@ static void read_in_sound_card(struct stream_in *in)
     return ;
 }
 
-static uint32_t channel_check(void *data, unsigned int len)
-{
-    short *pcmLeftChannel = (short*)data;
-    short *pcmRightChannel = pcmLeftChannel + 1;
-    unsigned int index = 0;
-    int leftValid = 0x0;
-    int rightValid = 0x0;
-    short valuel = 0;
-    short valuer = 0;
-    uint32_t validflag = 0;
-
-    valuel = *pcmLeftChannel;
-    valuer = *pcmRightChannel;
-    for (index = 0; index < len; index += 2) {
-        if ((pcmLeftChannel[index] >= valuel + 50) ||
-            (pcmLeftChannel[index] <= valuel - 50))
-            leftValid++;
-        if ((pcmRightChannel[index] >= valuer + 50) ||
-            (pcmRightChannel[index] <= valuer - 50))
-            rightValid++;
-    }
-    if (leftValid > 20)
-        validflag |= CHL_VALID;
-    if (rightValid > 20)
-        validflag |= CHR_VALID;
-    return validflag;
-}
-
-static void channel_fixed(void *data, unsigned len, uint32_t chFlag)
-{
-    short *ch0 ,*ch1, *pcmValid, *pcmInvalid;
-
-    if ((chFlag&(CHL_VALID | CHR_VALID)) == 0 ||
-        (chFlag&(CHL_VALID | CHR_VALID)) == (CHL_VALID | CHR_VALID))
-        return;
-    ch0 = (short*)data;
-    ch1 = ch0 + 1;
-    pcmValid = ch0;
-    pcmInvalid = ch0;
-    if (chFlag & CHL_VALID)
-        pcmInvalid  = ch1;
-    else if (chFlag & CHR_VALID)
-        pcmValid = ch1;
-    for (unsigned index = 0; index < len; index += 2) {
-        pcmInvalid[index] = pcmValid[index];
-    }
-    return;
-}
-
-static void channel_check_start(struct stream_in *in)
-{
-    in->channel_flag = CH_CHECK;
-    in->start_checkcount = 0;
-}
-
 static bool is_bitstream(struct stream_out *out)
 {
     if (out == NULL) {
@@ -1633,7 +1575,9 @@ static int start_input_stream(struct stream_in *in)
     int device = 0;
     int hdmiin_present = 0;
 
-    channel_check_start(in);
+    in->channel_flag = CH_CHECK;
+    in->start_checkcount = 0;
+
     read_in_sound_card(in);
 
     if (in->device == AUDIO_DEVICE_IN_BLUETOOTH_SCO_HEADSET) {
