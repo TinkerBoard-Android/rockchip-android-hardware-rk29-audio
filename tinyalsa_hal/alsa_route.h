@@ -25,6 +25,14 @@
 #ifndef _ALSA_ROUTE_H_
 #define _ALSA_ROUTE_H_
 
+#include <system/audio.h>
+
+struct alsa_route {
+    const struct config_route_table *table;
+    struct mixer *mixer;
+    unsigned applied;
+};
+
 int route_init(void);
 void route_uninit(void);
 int route_set_input_source(const char *source);
@@ -33,5 +41,12 @@ int route_set_controls(unsigned route);
 void route_pcm_open(unsigned route);
 void route_pcm_card_open(int card, unsigned route);
 int route_pcm_close(unsigned route);
+
+int route_open(struct alsa_route **ar, int card);
+void route_close(struct alsa_route *ar);
+int route_apply(struct alsa_route *ar, unsigned int route);
+int route_reset(struct alsa_route *ar);
+int route_to_index(audio_devices_t device);
+int route_to_incall(audio_devices_t device);
 
 #endif

@@ -27,6 +27,9 @@
 #include <math.h>
 
 #include <linux/ioctl.h>
+#include <system/audio.h>
+#include "audio_hw.h"
+
 #include "alsa_mixer.h"
 #include "alsa_route.h"
 
@@ -735,3 +738,387 @@ int route_pcm_close(unsigned route)
     return 0;
 }
 
+static int route_get_config_table(int card, const struct config_route_table **table)
+{
+    FILE *file;
+    const struct config_route_table *found = NULL;
+    char path[NAME_MAX];
+    char id[16]; /* Copy from include/sound/core.h */
+    size_t len;
+    int i;
+
+    sprintf(path, "/proc/asound/card%d/id", card);
+    file = fopen(path, "rt");
+
+    if (!file) {
+        ALOGE("Open %s error!", path);
+        return -ENODEV;
+    }
+
+    len = fread(id, sizeof(char), sizeof(id), file);
+
+    if (id[len - 1] == '\n') {
+        id[len - 1] = '\0';
+        len--;
+    }
+
+    for (i = 0; i < ARRAY_SIZE(sound_card_config_list); i++) {
+        if (!strncmp(sound_card_config_list[i].sound_card_name, id, len)) {
+            found = sound_card_config_list[i].route_table;
+            ALOGD("Find out configuration table for %s", id);
+        }
+    }
+
+    if (!found) {
+        found = &default_config_table;
+        ALOGD("Use default configuration table for %s", id);
+    }
+
+    *table = found;
+
+    fclose(file);
+
+    return 0;
+}
+
+static int route_get_config(unsigned int route, const struct config_route_table *table,
+                            const struct config_route **config)
+{
+    if (!table) {
+        ALOGE("%s: invalid configuration table", __FUNCTION__);
+        return -EINVAL;
+    }
+
+    /*
+     * TODO: We should use an array to store route configurations instead of
+     * structure members. The code looks so long, an array is better to replace
+     * structure members in this case.
+     */
+    switch (route) {
+    case SPEAKER_NORMAL_ROUTE:
+        *config = &table->speaker_normal;
+        break;
+    case SPEAKER_INCALL_ROUTE:
+        *config = &table->speaker_incall;
+        break;
+    case SPEAKER_RINGTONE_ROUTE:
+        *config = &table->speaker_ringtone;
+        break;
+    case SPEAKER_VOIP_ROUTE:
+        *config = &table->speaker_voip;
+        break;
+    case EARPIECE_NORMAL_ROUTE:
+        *config = &table->earpiece_normal;
+        break;
+    case EARPIECE_INCALL_ROUTE:
+        *config = &table->earpiece_incall;
+        break;
+    case EARPIECE_RINGTONE_ROUTE:
+        *config = &table->earpiece_ringtone;
+        break;
+    case EARPIECE_VOIP_ROUTE:
+        *config = &table->earpiece_voip;
+        break;
+    case HEADPHONE_NORMAL_ROUTE:
+        *config = &table->headphone_normal;
+        break;
+    case HEADPHONE_INCALL_ROUTE:
+        *config = &table->headphone_incall;
+        break;
+    case HEADPHONE_RINGTONE_ROUTE:
+        *config = &table->headphone_ringtone;
+        break;
+    case SPEAKER_HEADPHONE_NORMAL_ROUTE:
+        *config = &table->speaker_headphone_normal;
+        break;
+    case SPEAKER_HEADPHONE_RINGTONE_ROUTE:
+        *config = &table->speaker_headphone_ringtone;
+        break;
+    case HEADPHONE_VOIP_ROUTE:
+        *config = &table->headphone_voip;
+        break;
+    case HEADSET_NORMAL_ROUTE:
+        *config = &table->headset_normal;
+        break;
+    case HEADSET_INCALL_ROUTE:
+        *config = &table->headset_incall;
+        break;
+    case HEADSET_RINGTONE_ROUTE:
+        *config = &table->headset_ringtone;
+        break;
+    case HEADSET_VOIP_ROUTE:
+        *config = &table->headset_voip;
+        break;
+    case BLUETOOTH_NORMAL_ROUTE:
+        *config = &table->bluetooth_normal;
+        break;
+    case BLUETOOTH_INCALL_ROUTE:
+        *config = &table->bluetooth_incall;
+        break;
+    case BLUETOOTH_VOIP_ROUTE:
+        *config = &table->bluetooth_voip;
+        break;
+    case MAIN_MIC_CAPTURE_ROUTE:
+        *config = &table->main_mic_capture;
+        break;
+    case HANDS_FREE_MIC_CAPTURE_ROUTE:
+        *config = &table->hands_free_mic_capture;
+        break;
+    case BLUETOOTH_SOC_MIC_CAPTURE_ROUTE:
+        *config = &table->bluetooth_sco_mic_capture;
+        break;
+    case PLAYBACK_OFF_ROUTE:
+        *config = &table->playback_off;
+        break;
+    case CAPTURE_OFF_ROUTE:
+        *config = &table->capture_off;
+        break;
+    case INCALL_OFF_ROUTE:
+        *config = &table->incall_off;
+        break;
+    case VOIP_OFF_ROUTE:
+        *config = &table->voip_off;
+        break;
+    case HDMI_NORMAL_ROUTE:
+        *config = &table->hdmi_normal;
+        break;
+    case USB_NORMAL_ROUTE:
+        *config = &table->usb_normal;
+        break;
+    case USB_CAPTURE_ROUTE:
+        *config = &table->usb_capture;
+        break;
+    case SPDIF_NORMAL_ROUTE:
+        *config = &table->spdif_normal;
+        break;
+    case HDMI_IN_NORMAL_ROUTE:
+        *config = &table->hdmiin_normal;
+        break;
+    case HDMI_IN_OFF_ROUTE:
+        *config = &table->hdmiin_off;
+        break;
+    case HDMI_IN_CAPTURE_ROUTE:
+        *config = &table->hdmiin_captrue;
+        break;
+    case HDMI_IN_CAPTURE_OFF_ROUTE:
+        *config = &table->hdmiin_captrue_off;
+        break;
+    default:
+        ALOGE("%s: invalid route %d", __FUNCTION__, route);
+        return -EINVAL;
+    }
+
+    return 0;
+}
+
+static int route_to_off(unsigned int route)
+{
+    switch (route) {
+    case SPEAKER_NORMAL_ROUTE:
+    case SPEAKER_RINGTONE_ROUTE:
+    case EARPIECE_NORMAL_ROUTE:
+    case EARPIECE_RINGTONE_ROUTE:
+    case HEADPHONE_NORMAL_ROUTE:
+    case HEADPHONE_RINGTONE_ROUTE:
+    case SPEAKER_HEADPHONE_NORMAL_ROUTE:
+    case SPEAKER_HEADPHONE_RINGTONE_ROUTE:
+    case HEADSET_NORMAL_ROUTE:
+    case HEADSET_RINGTONE_ROUTE:
+    case BLUETOOTH_NORMAL_ROUTE:
+    case HDMI_NORMAL_ROUTE:
+    case USB_NORMAL_ROUTE:
+    case SPDIF_NORMAL_ROUTE:
+        return PLAYBACK_OFF_ROUTE;
+
+    case MAIN_MIC_CAPTURE_ROUTE:
+    case HANDS_FREE_MIC_CAPTURE_ROUTE:
+    case BLUETOOTH_SOC_MIC_CAPTURE_ROUTE:
+    case USB_CAPTURE_ROUTE:
+        return CAPTURE_OFF_ROUTE;
+
+    case HDMI_IN_NORMAL_ROUTE:
+        return HDMI_IN_OFF_ROUTE;
+
+    case HDMI_IN_CAPTURE_ROUTE:
+        return HDMI_IN_CAPTURE_OFF_ROUTE;
+
+    case SPEAKER_INCALL_ROUTE:
+    case EARPIECE_INCALL_ROUTE:
+    case HEADPHONE_INCALL_ROUTE:
+    case HEADSET_INCALL_ROUTE:
+    case BLUETOOTH_INCALL_ROUTE:
+        return INCALL_OFF_ROUTE;
+
+    case SPEAKER_VOIP_ROUTE:
+    case EARPIECE_VOIP_ROUTE:
+    case HEADPHONE_VOIP_ROUTE:
+    case HEADSET_VOIP_ROUTE:
+    case BLUETOOTH_VOIP_ROUTE:
+        return VOIP_OFF_ROUTE;
+
+    default:
+        ALOGE("%s: invalid route %d", __FUNCTION__, route);
+        return MAX_ROUTE;
+    }
+}
+
+int route_open(struct alsa_route **ar, int card)
+{
+    const struct config_route_table *table = NULL;
+    struct mixer *mixer;
+    struct alsa_route *tmp;
+    int ret;
+
+    if (card < 0) {
+        ALOGE("%s: invalid card %d", __FUNCTION__, card);
+        return -EINVAL;
+    }
+
+    ret = route_get_config_table(card, &table);
+    if (ret) {
+        ALOGE("%s: can not find configuration table for %d", __FUNCTION__, card);
+        return ret;
+    }
+
+    mixer = mixer_open_legacy(card);
+    if (!mixer) {
+        return -EAGAIN;
+    }
+
+    tmp = calloc(1, sizeof(*tmp));
+    if (!tmp) {
+        mixer_close_legacy(mixer);
+        return -ENOMEM;
+    }
+
+    tmp->table = table;
+    tmp->mixer = mixer;
+    tmp->applied = MAX_ROUTE;
+
+    *ar = tmp;
+
+    return 0;
+}
+
+void route_close(struct alsa_route *ar)
+{
+
+    if (ar) {
+        mixer_close_legacy(ar->mixer);
+        free(ar);
+    }
+}
+
+int route_apply(struct alsa_route *ar, unsigned int route)
+{
+    const struct config_route *config;
+    int ret;
+
+    if (route >= MAX_ROUTE) {
+        ALOGE("%s: route %d exceed maxinum %d", __FUNCTION__, route, MAX_ROUTE);
+        return -EINVAL;
+    }
+
+    ret = route_get_config(route, ar->table, &config);
+    if (ret) {
+        ALOGE("%s: can not get configuration for route %d", __FUNCTION__, route);
+        return ret;
+    }
+
+    ret = set_controls(ar->mixer, config->controls, config->controls_count);
+    if (ret)
+        return ret;
+
+    ar->applied = route;
+
+    return 0;
+}
+
+int route_reset(struct alsa_route *ar)
+{
+    const struct config_route *config;
+    unsigned int route;
+    int ret;
+
+    /* NOTE: It has not been applied, there is no need to reset. */
+    if (ar->applied >= MAX_ROUTE)
+        goto out;
+
+    route = route_to_off(ar->applied);
+    if (route >= MAX_ROUTE) {
+        ALOGE("%s: invalid applied route %d", __FUNCTION__, route);
+        return -EAGAIN;
+    }
+
+    ret = route_get_config(route, ar->table, &config);
+    if (ret) {
+        ALOGE("%s: can not get configuration for route %d", __FUNCTION__, route);
+        return ret;
+    }
+
+    ret = set_controls(ar->mixer, config->controls, config->controls_count);
+    if (ret)
+        return ret;
+
+    ar->applied = MAX_ROUTE;
+
+out:
+    return 0;
+}
+
+int route_to_index(audio_devices_t device)
+{
+    switch (device) {
+    /* Input */
+    case AUDIO_DEVICE_IN_BUILTIN_MIC:
+        return MAIN_MIC_CAPTURE_ROUTE;
+    case AUDIO_DEVICE_IN_WIRED_HEADSET:
+        return HANDS_FREE_MIC_CAPTURE_ROUTE;
+    case AUDIO_DEVICE_IN_BLUETOOTH_SCO_HEADSET:
+        return BLUETOOTH_SOC_MIC_CAPTURE_ROUTE;
+    case AUDIO_DEVICE_IN_ANLG_DOCK_HEADSET:
+        return USB_CAPTURE_ROUTE;
+    case AUDIO_DEVICE_IN_HDMI:
+        return HDMI_IN_CAPTURE_ROUTE;
+    /* Output */
+    case AUDIO_DEVICE_OUT_SPEAKER:
+        return SPEAKER_NORMAL_ROUTE;
+    case AUDIO_DEVICE_OUT_WIRED_HEADSET:
+        return HEADSET_NORMAL_ROUTE;
+    case AUDIO_DEVICE_OUT_WIRED_HEADPHONE:
+        return HEADPHONE_NORMAL_ROUTE;
+    case (AUDIO_DEVICE_OUT_SPEAKER|AUDIO_DEVICE_OUT_WIRED_HEADPHONE):
+    case (AUDIO_DEVICE_OUT_SPEAKER|AUDIO_DEVICE_OUT_WIRED_HEADSET):
+        return SPEAKER_HEADPHONE_NORMAL_ROUTE;
+    case AUDIO_DEVICE_OUT_BLUETOOTH_SCO:
+    case AUDIO_DEVICE_OUT_BLUETOOTH_SCO_HEADSET:
+    case AUDIO_DEVICE_OUT_BLUETOOTH_SCO_CARKIT:
+        return BLUETOOTH_NORMAL_ROUTE;
+    case AUDIO_DEVICE_OUT_AUX_DIGITAL:
+#ifdef SUPPORT_MULTIAUDIO
+    case VX_ROCKCHIP_OUT_HDMI0:
+#endif
+        return HDMI_NORMAL_ROUTE;
+    default:
+        return MAX_ROUTE;
+    }
+}
+
+int route_to_incall(audio_devices_t device)
+{
+    switch (device) {
+    case AUDIO_DEVICE_OUT_SPEAKER:
+        return SPEAKER_INCALL_ROUTE;
+    case AUDIO_DEVICE_OUT_WIRED_HEADSET:
+        return HEADSET_INCALL_ROUTE;
+    case AUDIO_DEVICE_OUT_WIRED_HEADPHONE:
+        return HEADPHONE_INCALL_ROUTE;
+    case AUDIO_DEVICE_OUT_BLUETOOTH_SCO:
+    case AUDIO_DEVICE_OUT_BLUETOOTH_SCO_HEADSET:
+    case AUDIO_DEVICE_OUT_BLUETOOTH_SCO_CARKIT:
+    case AUDIO_DEVICE_OUT_ALL_SCO:
+        return BLUETOOTH_INCALL_ROUTE;
+    default:
+        return MAX_ROUTE;
+    }
+}
