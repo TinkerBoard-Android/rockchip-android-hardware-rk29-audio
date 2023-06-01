@@ -71,6 +71,7 @@
 #include "audio_hw_hdmi.h"
 #include "denoise/rkdenoise.h"
 #include "bitstream/audio_bitstream_manager.h"
+#include "voice/voice.h"
 #include <cutils/list.h>
 
 #define AUDIO_HAL_VERSION "ALSA Audio Version: V1.1.0"
@@ -107,6 +108,7 @@
 #define HW_PARAMS_FLAG_LPCM 0
 #define HW_PARAMS_FLAG_NLPCM 1
 
+#define ARRAY_SIZE(a) (sizeof(a) / sizeof((a)[0]))
 
 enum output_type {
     OUTPUT_DEEP_BUF,      // deep PCM buffers output stream
@@ -194,6 +196,8 @@ struct audio_device {
     struct listnode output_stream_list;
     /* input */
     struct listnode input_stream_list;
+
+    struct voice voice;
 };
 
 struct stream_out {

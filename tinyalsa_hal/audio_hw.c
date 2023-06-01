@@ -55,9 +55,10 @@
 
 #include <system/audio.h>
 
+#include "audio_hw.h"
 #include "alsa_mixer.h"
 #include "alsa_route.h"
-#include "audio_hw.h"
+#include "voice/voice.h"
 #include "codec_config/config.h"
 #include "utils/audio_time.h"
 #include "utils/channel.h"
@@ -1255,6 +1256,13 @@ static int start_output_stream(struct stream_out *out)
     int device = 0;
     // set defualt value to true for compatible with mid project
 
+    /*
+     * WORKAROUND: Do not open the same sound card with voice session's,
+     * because we have not supported for digital mix in libtinyalsa.
+     */
+    if (adev->mode == AUDIO_MODE_IN_CALL) {
+        return 0;
+    }
 
     //ALOGD("%s:%d out = %p,device = 0x%x,outputs[OUTPUT_HDMI_MULTI] = %p",__FUNCTION__,__LINE__,out,out->device,adev->outputs[OUTPUT_HDMI_MULTI]);
     if (out == adev->outputs[OUTPUT_HDMI_MULTI]) {
@@ -1907,6 +1915,12 @@ static void do_out_standby(struct stream_out *out)
 {
     struct audio_device *adev = out->dev;
     int i;
+
+    if (adev->mode == AUDIO_MODE_IN_CALL) {
+        if (voice_is_in_call(adev))
+            return;
+    }
+
     ALOGD("%s,out = %p,device = 0x%x, standby = %d",__FUNCTION__,out,out->device,out->standby);
     if (!out->standby) {
         for (i = 0; i < SND_OUT_SOUND_CARD_MAX; i++) {
@@ -2576,6 +2590,11 @@ static ssize_t out_write(struct audio_stream_out *stream, const void* buffer,
     size_t newbytes = bytes * 2;
     int i,card;
     uint64_t startTime, endTime, cost;
+
+    if (adev->mode == AUDIO_MODE_IN_CALL) {
+        if (voice_is_in_call(adev))
+            return bytes;
+    }
 
     /* FIXME This comment is no longer correct
      * acquiring hw device mutex systematically is useful if a low
@@ -3866,6 +3885,9 @@ static int adev_set_voice_volume(struct audio_hw_device *dev, float volume)
 {
     int ret = 0;
     struct audio_device *adev = (struct audio_device *)dev;
+
+    voice_set_volume(adev, volume);
+
     if(adev->mode == AUDIO_MODE_IN_CALL) {
         if (volume < 0.0) {
             volume = 0.0;
@@ -3906,7 +3928,17 @@ static int adev_set_mode(struct audio_hw_device *dev, audio_mode_t mode)
     struct audio_device *adev = (struct audio_device *)dev;
 
     ALOGD("%s: set_mode = %d", __func__, mode);
-    adev->mode = mode;
+    if (adev->mode != mode) {
+        if ((mode == AUDIO_MODE_NORMAL || mode == AUDIO_MODE_IN_COMMUNICATION)) {
+            adev->voice.route = AUDIO_DEVICE_NONE;
+
+            if (voice_is_in_call(adev)) {
+                voice_stop_incall(adev);
+            }
+        }
+
+        adev->mode = mode;
+    }
 
     return 0;
 }
@@ -3924,6 +3956,10 @@ static int adev_set_mic_mute(struct audio_hw_device *dev, bool state)
     struct audio_device *adev = (struct audio_device *)dev;
 
     adev->mic_mute = state;
+
+    if (adev->mode == AUDIO_MODE_IN_CALL) {
+        voice_set_mic_mute(adev, state);
+    }
 
     return 0;
 }
@@ -4311,6 +4347,17 @@ static int adev_create_audio_patch(struct audio_hw_device *dev,
             }
             unlock_all_outputs(adev, NULL);
         }
+
+        /* FIXME: We only support one route for voice call. */
+        if (adev->mode == AUDIO_MODE_IN_CALL) {
+            if (adev->voice.route != out->devices[0]) {
+                if (voice_is_in_call(adev))
+                    voice_stop_incall(adev);
+
+                adev->voice.route = out->devices[0];
+                voice_start_incall(adev);
+            }
+        }
     } else {
         // All other cases are invalid.
         ALOGE("%s() invalid case", __func__);
@@ -4460,6 +4507,8 @@ static int adev_open(const hw_module_t* module, const char* name,
 
     adev->bt_wb_speech_enabled = false;
     adev->bt_sco_reroute = 0;
+
+    voice_init(adev);
 
     adev_open_init(adev);
     return 0;
