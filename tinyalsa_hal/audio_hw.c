@@ -2077,6 +2077,8 @@ static void do_out_standby(struct stream_out *out)
 
     ALOGD("%s,out = %p,device = 0x%x, standby = %d",__FUNCTION__,out,out->device,out->standby);
     if (!out->standby) {
+        route_pcm_close(PLAYBACK_OFF_ROUTE);
+        ALOGD("close device");
         for (i = 0; i < SND_OUT_SOUND_CARD_MAX; i++) {
             if (out->pcm[i]) {
                 pcm_close(out->pcm[i]);
@@ -2101,8 +2103,6 @@ static void do_out_standby(struct stream_out *out)
             adev->voice_api->flush();
         }
 #endif
-        route_pcm_close(PLAYBACK_OFF_ROUTE);
-        ALOGD("close device");
 
 #ifdef AUDIO_EQDRC
         if(adev->eq_drc_api)
