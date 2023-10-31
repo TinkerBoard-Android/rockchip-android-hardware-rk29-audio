@@ -1562,7 +1562,7 @@ static int start_input_stream(struct stream_in *in)
         device =  adev->dev_in[SND_IN_SOUND_CARD_BT].device;
 
         if (card != SND_IN_SOUND_CARD_UNKNOWN) {
-            in->pcm = pcm_open(card, device, PCM_IN, in->config);
+            in->pcm = pcm_open(card, device, PCM_IN | PCM_MONOTONIC, in->config);
         } else {
             ALOGE("%s: %d,the card number of bt is = %d",__FUNCTION__,__LINE__,card);
             return -EINVAL;
@@ -1579,7 +1579,7 @@ static int start_input_stream(struct stream_in *in)
 
         if (card != SND_IN_SOUND_CARD_UNKNOWN) {
             in->config->rate = get_hdmiin_audio_rate(adev);
-            in->pcm = pcm_open(card, device, PCM_IN, in->config);
+            in->pcm = pcm_open(card, device, PCM_IN | PCM_MONOTONIC, in->config);
             ALOGD("open HDMIIN %d", card);
         }
     } else {
@@ -1590,7 +1590,7 @@ static int start_input_stream(struct stream_in *in)
 
         if (card != SND_IN_SOUND_CARD_UNKNOWN) {
             route_pcm_card_open(card, getRouteFromDevice(in->device | AUDIO_DEVICE_BIT_IN));
-            in->pcm = pcm_open(card, device, PCM_IN, in->config);
+            in->pcm = pcm_open(card, device, PCM_IN | PCM_MONOTONIC, in->config);
         }
 
 #ifdef RK_DENOISE_ENABLE
