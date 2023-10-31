@@ -1338,7 +1338,7 @@ static int start_output_stream(struct stream_out *out)
     }
 
     adev->out_device |= out->device;
-    out_dump(out, 0);
+    out_dump((const struct audio_stream *)out, 0);
     ALOGD("%s:%d, out = %p",__FUNCTION__,__LINE__,out);
 #ifdef AUDIO_EQDRC
     if((adev->eq_drc_api == NULL) && (is_bitstream(out) == false) &&
@@ -1654,7 +1654,7 @@ static int start_input_stream(struct stream_in *in)
     in->ramp_step = (uint16_t)(USHRT_MAX / in->ramp_frames);
     in->ramp_vol = 0;;
 
-    in_dump(in, 0);
+    in_dump((const struct audio_stream *)in, 0);
 
     return 0;
 }
@@ -2527,7 +2527,7 @@ static void out_multi_pcm_process(struct stream_out *out, void * buffer, size_t 
     if (format == PCM_FORMAT_S16_LE) {
         short *pcm = (short*)buffer;
         int channel = out->config.channels;
-        int frames = len/audio_stream_out_frame_size(out);
+        int frames = len / audio_stream_out_frame_size((const struct audio_stream_out *)out);
         for (int frame = 0; frame < frames; frame ++){
             out_multi_pcm_volume_process(out, pcm);
             out_multi_pcm_switch_fc_lfe(out, pcm);
@@ -2776,7 +2776,7 @@ static int out_get_presentation_position(const struct audio_stream_out *stream,
     // cases where both cards are active are marginal.
     for (i = 0; i < SND_OUT_SOUND_CARD_MAX; i++)
         if (out->pcm[i]) {
-            size_t avail;
+            unsigned int avail;
             //ALOGD("===============%s,%d==============",__FUNCTION__,__LINE__);
             if (pcm_get_htimestamp(out->pcm[i], &avail, timestamp) == 0) {
                 size_t kernel_buffer_size = out->config.period_size * out->config.period_count;
@@ -3306,7 +3306,7 @@ static int in_get_capture_position(const struct audio_stream_in *stream,
     }
     if (in->pcm) {
         struct timespec timestamp;
-        size_t avail;
+        unsigned int avail;
         if (pcm_get_htimestamp(in->pcm, &avail, &timestamp) == 0) {
             *frames = in->frames_read + avail;
             *time = timestamp.tv_sec * 1000000000LL + timestamp.tv_nsec;
