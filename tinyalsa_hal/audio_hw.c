@@ -2471,7 +2471,7 @@ static void out_multi_pcm_volume_process(struct stream_out *out, void *buffer)
 
     int format = out->config.format;
     int channel = out->config.channels;
-    if((format == PCM_FORMAT_S16_LE)) {
+    if (format == PCM_FORMAT_S16_LE) {
         float left = out->volume[0];
         short *pcm = (short*)buffer;
         float temp = 0;
