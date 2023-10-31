@@ -2554,7 +2554,7 @@ static ssize_t out_write(struct audio_stream_out *stream, const void* buffer,
     struct audio_device *adev = out->dev;
     size_t newbytes = bytes * 2;
     int i,card;
-    uint64_t startTime, endTime, cost;
+    uint64_t startTime = 0, endTime, cost;
 
     /* FIXME This comment is no longer correct
      * acquiring hw device mutex systematically is useful if a low
