@@ -2605,7 +2605,7 @@ static void out_multi_pcm_switch_fc_lfe(struct stream_out *out, void *buffer)
     }
 }
 
-static void out_multi_pcm_process(struct stream_out *out, void * buffer, size_t len) {
+static void out_multi_pcm_process(struct stream_out *out, const void *buffer, size_t len) {
     if((out == NULL) || (buffer == NULL) || (len <= 0)){
         return ;
     }
@@ -2728,7 +2728,7 @@ false_alarm:
                     memset(out_buffer, 0x00, outFrameCount*2);
 
                     out->resampler->resample_from_input(out->resampler,
-                                                        (const int16_t *)buffer,
+                                                        (int16_t *)buffer,
                                                         &inFrameCount,
                                                         out_buffer,
                                                         &outFrameCount);
