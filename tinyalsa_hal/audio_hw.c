@@ -1241,6 +1241,11 @@ static int start_output_stream(struct stream_out *out)
 #endif
 #endif
 
+    if (out->num_configs == 0) {
+        out->num_configs = 1;
+        out->devices[0] = out->device;
+    }
+
     for (int i = 0; i < out->num_configs; ++i) {
         ALOGD("%s: i = %d, device = 0x%x", __FUNCTION__, i, out->devices[i]);
         if (out->devices[i] == AUDIO_DEVICE_OUT_AUX_DIGITAL) {
