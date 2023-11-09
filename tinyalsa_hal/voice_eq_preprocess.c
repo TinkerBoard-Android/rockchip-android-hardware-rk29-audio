@@ -224,16 +224,14 @@ int rk_eq_drc_destory()
         ALOGD("rk_eq_drc_destory return");
         return 0;
     }
-
-    if (eq_drc_handle->eq_drc_LibHandle) {
-        dlclose(eq_drc_handle->eq_drc_LibHandle);
-        eq_drc_handle->eq_drc_LibHandle = NULL;
-    }
-
     /* AudioPost_Destroy(); */
     if (eq_drc_handle->eq_drc_Api) {
         eq_drc_handle->eq_drc_Api->pfAudioPost_Destroy(eq_drc_handle->AudioPostHandle);
         free(eq_drc_handle->eq_drc_Api);
+    }
+    if (eq_drc_handle->eq_drc_LibHandle) {
+        dlclose(eq_drc_handle->eq_drc_LibHandle);
+        eq_drc_handle->eq_drc_LibHandle = NULL;
     }
     free(eq_drc_handle);
     eq_drc_handle = NULL;
