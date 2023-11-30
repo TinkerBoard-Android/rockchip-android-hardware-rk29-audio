@@ -1250,7 +1250,6 @@ static int start_output_stream(struct stream_out *out)
         ALOGD("%s: i = %d, device = 0x%x", __FUNCTION__, i, out->devices[i]);
         if (out->devices[i] == AUDIO_DEVICE_OUT_AUX_DIGITAL) {
             audio_devices_t route_device = out->devices[i];
-            route_pcm_card_open(adev->dev_out[SND_OUT_SOUND_CARD_HDMI].card, getRouteFromDevice(route_device));
             if (adev->owner[SOUND_CARD_HDMI] == NULL) {
                 card = adev->dev_out[SND_OUT_SOUND_CARD_HDMI].card;
                 device =adev->dev_out[SND_OUT_SOUND_CARD_HDMI].device;
@@ -1282,7 +1281,7 @@ static int start_output_stream(struct stream_out *out)
         if (out->devices[i] == AUDIO_DEVICE_OUT_SPEAKER ||
             out->devices[i] == AUDIO_DEVICE_OUT_WIRED_HEADSET ||
             out->devices[i] == AUDIO_DEVICE_OUT_WIRED_HEADPHONE ||
-	    out->devices[i] == AUDIO_DEVICE_OUT_BUS) {
+            out->devices[i] == AUDIO_DEVICE_OUT_BUS) {
             audio_devices_t route_device = out->devices[i];
             route_pcm_card_open(adev->dev_out[SND_OUT_SOUND_CARD_SPEAKER].card, getRouteFromDevice(route_device));
             card = adev->dev_out[SND_OUT_SOUND_CARD_SPEAKER].card;
@@ -2242,7 +2241,7 @@ static int out_set_volume(struct audio_stream_out *stream, float left,
     struct audio_device *adev = out->dev;
     out->volume[0] = left;
     out->volume[1] = right;
-
+    ALOGD("vol:%f", left);
     /* The mutex lock is not needed, because the client
      * is not allowed to close the stream concurrently with this API
      *  pthread_mutex_lock(&adev->lock_outputs);
@@ -2463,6 +2462,34 @@ static int bitstream_write_data(struct stream_out *out, void* buffer, size_t byt
 }
 
 /*
+ * process volume of non-fix device. for exp: spk
+ *
+ */
+static void out_pcm_volume_process(struct stream_out *out, void *buffer, size_t len) {
+    if ((out == NULL) || (buffer == NULL) || (len <= 0)) {
+        return ;
+    }
+
+    int16_t *pcm = (int16_t *)buffer;
+    float left = out->volume[0];
+    int channel = out->config.channels;
+    int frames = len / audio_stream_out_frame_size((const struct audio_stream_out *)out);
+    for (int frame = 0; frame < frames; frame ++) {
+        int32_t temp = 0;
+        for (int ch = 0;  ch < channel; ch++) {
+            temp = (int32_t)(pcm[ch] * left);
+            if (temp > 0x7fff) {
+                temp = 0x7fff;
+            } else if (temp < -0x8000) {
+                temp = -0x8000;
+            }
+            pcm[ch] = temp;
+        }
+        pcm += channel;
+    }
+}
+
+/*
  * process volume of one multi pcm frame
  * The multi pcm output no using mixer,so the can't control by volume setting,
  * so here we process multi pcm datas with volume value.
@@ -2648,6 +2675,18 @@ false_alarm:
                     ret = pcm_write(out->pcm[i], (void *)out_buffer, outFrameCount*2*2);
                     if (ret != 0)
                         break;
+#ifdef SET_VOL_IN_HAL
+                } else if (i == SND_OUT_SOUND_CARD_SPEAKER) {
+                    short out_buffer[bytes];
+                    memcpy(out_buffer, buffer, bytes);
+                    out_pcm_volume_process(out, out_buffer, bytes);
+                    ret = pcm_write(out->pcm[i], (void *)out_buffer, bytes);
+                    if (ret != 0) {
+                        ALOGD("%s:%d pcm_write error, errno = %d, %s",
+                              __FUNCTION__, __LINE__, errno, pcm_get_error(out->pcm[i]));
+                        break;
+                    }
+#endif
                 } else {
                     /*
                      * do not write hdmi/spdif snd sound if they are taken by other bitstream/multi channle pcm stream
