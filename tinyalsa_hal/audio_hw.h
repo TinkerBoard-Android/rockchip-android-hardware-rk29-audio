@@ -74,6 +74,7 @@
 #endif
 #include "denoise/rkdenoise.h"
 #include "bitstream/audio_bitstream_manager.h"
+#include "voice/voice.h"
 #include <cutils/list.h>
 
 #define AUDIO_HAL_VERSION "ALSA Audio Version: V1.1.0"
@@ -110,6 +111,7 @@
 #define HW_PARAMS_FLAG_LPCM 0
 #define HW_PARAMS_FLAG_NLPCM 1
 
+#define ARRAY_SIZE(a) (sizeof(a) / sizeof((a)[0]))
 
 enum output_type {
     OUTPUT_DEEP_BUF,      // deep PCM buffers output stream
@@ -200,6 +202,8 @@ struct audio_device {
     struct listnode output_stream_list;
     /* input */
     struct listnode input_stream_list;
+
+    struct voice voice;
 };
 
 struct stream_out {
@@ -345,129 +349,6 @@ struct route_config {
     const char * const input_route;
     const char * const output_off;
     const char * const input_off;
-};
-
-const struct route_config media_speaker = {
-    "media-speaker",
-    "media-main-mic",
-    "playback-off",
-    "capture-off",
-};
-
-const struct route_config media_headphones = {
-    "media-headphones",
-    "media-main-mic",
-    "playback-off",
-    "capture-off",
-};
-
-const struct route_config media_headset = {
-    "media-headphones",
-    "media-headset-mic",
-    "playback-off",
-    "capture-off",
-};
-
-const struct route_config camcorder_speaker = {
-    "media-speaker",
-    "media-second-mic",
-    "playback-off",
-    "capture-off",
-};
-
-const struct route_config camcorder_headphones = {
-    "media-headphones",
-    "media-second-mic",
-    "playback-off",
-    "capture-off",
-};
-
-const struct route_config voice_rec_speaker = {
-    "voice-rec-speaker",
-    "voice-rec-main-mic",
-    "incall-off",
-    "incall-off",
-};
-
-const struct route_config voice_rec_headphones = {
-    "voice-rec-headphones",
-    "voice-rec-main-mic",
-    "incall-off",
-    "incall-off",
-};
-
-const struct route_config voice_rec_headset = {
-    "voice-rec-headphones",
-    "voice-rec-headset-mic",
-    "incall-off",
-    "incall-off",
-};
-
-const struct route_config communication_speaker = {
-    "communication-speaker",
-    "communication-main-mic",
-    "voip-off",
-    "voip-off",
-};
-
-const struct route_config communication_headphones = {
-    "communication-headphones",
-    "communication-main-mic",
-    "voip-off",
-    "voip-off",
-};
-
-const struct route_config communication_headset = {
-    "communication-headphones",
-    "communication-headset-mic",
-    "voip-off",
-    "voip-off",
-};
-
-const struct route_config speaker_and_headphones = {
-    "speaker-and-headphones",
-    "main-mic",
-    "playback-off",
-    "capture-off",
-};
-
-const struct route_config bluetooth_sco = {
-    "bt-sco-headset",
-    "bt-sco-mic",
-    "playback-off",
-    "capture-off",
-};
-
-const struct route_config * const route_configs[IN_SOURCE_TAB_SIZE]
-        [OUT_DEVICE_TAB_SIZE] = {
-    {   /* IN_SOURCE_MIC */
-        &media_speaker,             /* OUT_DEVICE_SPEAKER */
-        &media_headset,             /* OUT_DEVICE_HEADSET */
-        &media_headphones,          /* OUT_DEVICE_HEADPHONES */
-        &bluetooth_sco,             /* OUT_DEVICE_BT_SCO */
-        &speaker_and_headphones     /* OUT_DEVICE_SPEAKER_AND_HEADSET */
-    },
-    {   /* IN_SOURCE_CAMCORDER */
-        &camcorder_speaker,         /* OUT_DEVICE_SPEAKER */
-        &camcorder_headphones,      /* OUT_DEVICE_HEADSET */
-        &camcorder_headphones,      /* OUT_DEVICE_HEADPHONES */
-        &bluetooth_sco,             /* OUT_DEVICE_BT_SCO */
-        &speaker_and_headphones     /* OUT_DEVICE_SPEAKER_AND_HEADSET */
-    },
-    {   /* IN_SOURCE_VOICE_RECOGNITION */
-        &voice_rec_speaker,         /* OUT_DEVICE_SPEAKER */
-        &voice_rec_headset,         /* OUT_DEVICE_HEADSET */
-        &voice_rec_headphones,      /* OUT_DEVICE_HEADPHONES */
-        &bluetooth_sco,             /* OUT_DEVICE_BT_SCO */
-        &speaker_and_headphones     /* OUT_DEVICE_SPEAKER_AND_HEADSET */
-    },
-    {   /* IN_SOURCE_VOICE_COMMUNICATION */
-        &communication_speaker,     /* OUT_DEVICE_SPEAKER */
-        &communication_headset,     /* OUT_DEVICE_HEADSET */
-        &communication_headphones,  /* OUT_DEVICE_HEADPHONES */
-        &bluetooth_sco,             /* OUT_DEVICE_BT_SCO */
-        &speaker_and_headphones     /* OUT_DEVICE_SPEAKER_AND_HEADSET */
-    }
 };
 
 static void do_out_standby(struct stream_out *out);

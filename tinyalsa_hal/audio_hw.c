@@ -53,11 +53,15 @@
 #define LOG_TAG "modules.ext_4.audio_hal"
 #endif
 
-#include "alsa_audio.h"
-#include "audio_hw.h"
 #include <system/audio.h>
+
+#include "audio_hw.h"
+#include "alsa_mixer.h"
+#include "alsa_route.h"
+#include "voice/voice.h"
 #include "codec_config/config.h"
 #include "utils/audio_time.h"
+#include "utils/channel.h"
 
 #include <unistd.h>
 #include <fcntl.h>
@@ -68,10 +72,6 @@
 #define ARRAY_SIZE(a) (sizeof(a) / sizeof((a)[0]))
 #define SND_CARDS_NODE          "/proc/asound/cards"
 #define SAMPLECOUNT 441*5*2*2
-
-#define CHR_VALID (1 << 1)
-#define CHL_VALID (1 << 0)
-#define CH_CHECK (1 << 2)
 
 #define HDMI_BITSTREAM_BYPASS "ELD Bypass Switch"
 
@@ -161,6 +161,129 @@ static struct pcm_config pcm_config_direct = {
 #else
     .format = PCM_FORMAT_S24_LE,
 #endif
+};
+
+static const struct route_config media_speaker = {
+    "media-speaker",
+    "media-main-mic",
+    "playback-off",
+    "capture-off",
+};
+
+static const struct route_config media_headphones = {
+    "media-headphones",
+    "media-main-mic",
+    "playback-off",
+    "capture-off",
+};
+
+static const struct route_config media_headset = {
+    "media-headphones",
+    "media-headset-mic",
+    "playback-off",
+    "capture-off",
+};
+
+static const struct route_config camcorder_speaker = {
+    "media-speaker",
+    "media-second-mic",
+    "playback-off",
+    "capture-off",
+};
+
+static const struct route_config camcorder_headphones = {
+    "media-headphones",
+    "media-second-mic",
+    "playback-off",
+    "capture-off",
+};
+
+static const struct route_config voice_rec_speaker = {
+    "voice-rec-speaker",
+    "voice-rec-main-mic",
+    "incall-off",
+    "incall-off",
+};
+
+static const struct route_config voice_rec_headphones = {
+    "voice-rec-headphones",
+    "voice-rec-main-mic",
+    "incall-off",
+    "incall-off",
+};
+
+static const struct route_config voice_rec_headset = {
+    "voice-rec-headphones",
+    "voice-rec-headset-mic",
+    "incall-off",
+    "incall-off",
+};
+
+static const struct route_config communication_speaker = {
+    "communication-speaker",
+    "communication-main-mic",
+    "voip-off",
+    "voip-off",
+};
+
+static const struct route_config communication_headphones = {
+    "communication-headphones",
+    "communication-main-mic",
+    "voip-off",
+    "voip-off",
+};
+
+static const struct route_config communication_headset = {
+    "communication-headphones",
+    "communication-headset-mic",
+    "voip-off",
+    "voip-off",
+};
+
+static const struct route_config speaker_and_headphones = {
+    "speaker-and-headphones",
+    "main-mic",
+    "playback-off",
+    "capture-off",
+};
+
+static const struct route_config bluetooth_sco = {
+    "bt-sco-headset",
+    "bt-sco-mic",
+    "playback-off",
+    "capture-off",
+};
+
+static const struct route_config * const route_configs[IN_SOURCE_TAB_SIZE]
+        [OUT_DEVICE_TAB_SIZE] = {
+    {   /* IN_SOURCE_MIC */
+        &media_speaker,             /* OUT_DEVICE_SPEAKER */
+        &media_headset,             /* OUT_DEVICE_HEADSET */
+        &media_headphones,          /* OUT_DEVICE_HEADPHONES */
+        &bluetooth_sco,             /* OUT_DEVICE_BT_SCO */
+        &speaker_and_headphones     /* OUT_DEVICE_SPEAKER_AND_HEADSET */
+    },
+    {   /* IN_SOURCE_CAMCORDER */
+        &camcorder_speaker,         /* OUT_DEVICE_SPEAKER */
+        &camcorder_headphones,      /* OUT_DEVICE_HEADSET */
+        &camcorder_headphones,      /* OUT_DEVICE_HEADPHONES */
+        &bluetooth_sco,             /* OUT_DEVICE_BT_SCO */
+        &speaker_and_headphones     /* OUT_DEVICE_SPEAKER_AND_HEADSET */
+    },
+    {   /* IN_SOURCE_VOICE_RECOGNITION */
+        &voice_rec_speaker,         /* OUT_DEVICE_SPEAKER */
+        &voice_rec_headset,         /* OUT_DEVICE_HEADSET */
+        &voice_rec_headphones,      /* OUT_DEVICE_HEADPHONES */
+        &bluetooth_sco,             /* OUT_DEVICE_BT_SCO */
+        &speaker_and_headphones     /* OUT_DEVICE_SPEAKER_AND_HEADSET */
+    },
+    {   /* IN_SOURCE_VOICE_COMMUNICATION */
+        &communication_speaker,     /* OUT_DEVICE_SPEAKER */
+        &communication_headset,     /* OUT_DEVICE_HEADSET */
+        &communication_headphones,  /* OUT_DEVICE_HEADPHONES */
+        &bluetooth_sco,             /* OUT_DEVICE_BT_SCO */
+        &speaker_and_headphones     /* OUT_DEVICE_SPEAKER_AND_HEADSET */
+    }
 };
 
 struct SurroundFormat {
@@ -917,61 +1040,6 @@ static void read_in_sound_card(struct stream_in *in)
     return ;
 }
 
-static uint32_t channel_check(void *data, unsigned int len)
-{
-    short *pcmLeftChannel = (short*)data;
-    short *pcmRightChannel = pcmLeftChannel + 1;
-    unsigned int index = 0;
-    int leftValid = 0x0;
-    int rightValid = 0x0;
-    short valuel = 0;
-    short valuer = 0;
-    uint32_t validflag = 0;
-
-    valuel = *pcmLeftChannel;
-    valuer = *pcmRightChannel;
-    for (index = 0; index < len; index += 2) {
-        if ((pcmLeftChannel[index] >= valuel + 50) ||
-            (pcmLeftChannel[index] <= valuel - 50))
-            leftValid++;
-        if ((pcmRightChannel[index] >= valuer + 50) ||
-            (pcmRightChannel[index] <= valuer - 50))
-            rightValid++;
-    }
-    if (leftValid > 20)
-        validflag |= CHL_VALID;
-    if (rightValid > 20)
-        validflag |= CHR_VALID;
-    return validflag;
-}
-
-static void channel_fixed(void *data, unsigned len, uint32_t chFlag)
-{
-    short *ch0 ,*ch1, *pcmValid, *pcmInvalid;
-
-    if ((chFlag&(CHL_VALID | CHR_VALID)) == 0 ||
-        (chFlag&(CHL_VALID | CHR_VALID)) == (CHL_VALID | CHR_VALID))
-        return;
-    ch0 = (short*)data;
-    ch1 = ch0 + 1;
-    pcmValid = ch0;
-    pcmInvalid = ch0;
-    if (chFlag & CHL_VALID)
-        pcmInvalid  = ch1;
-    else if (chFlag & CHR_VALID)
-        pcmValid = ch1;
-    for (unsigned index = 0; index < len; index += 2) {
-        pcmInvalid[index] = pcmValid[index];
-    }
-    return;
-}
-
-static void channel_check_start(struct stream_in *in)
-{
-    in->channel_flag = CH_CHECK;
-    in->start_checkcount = 0;
-}
-
 static bool is_bitstream(struct stream_out *out)
 {
     if (out == NULL) {
@@ -1222,6 +1290,13 @@ static int start_output_stream(struct stream_out *out)
     int device = 0;
     // set defualt value to true for compatible with mid project
 
+    /*
+     * WORKAROUND: Do not open the same sound card with voice session's,
+     * because we have not supported for digital mix in libtinyalsa.
+     */
+    if (adev->mode == AUDIO_MODE_IN_CALL) {
+        return 0;
+    }
 
     //ALOGD("%s:%d out = %p,device = 0x%x,outputs[OUTPUT_HDMI_MULTI] = %p",__FUNCTION__,__LINE__,out,out->device,adev->outputs[OUTPUT_HDMI_MULTI]);
     if (out == adev->outputs[OUTPUT_HDMI_MULTI]) {
@@ -1557,7 +1632,9 @@ static int start_input_stream(struct stream_in *in)
     int device = 0;
     int hdmiin_present = 0;
 
-    channel_check_start(in);
+    in->channel_flag = CH_CHECK;
+    in->start_checkcount = 0;
+
     read_in_sound_card(in);
 
     if (in->device == AUDIO_DEVICE_IN_BLUETOOTH_SCO_HEADSET) {
@@ -1887,6 +1964,12 @@ static void do_out_standby(struct stream_out *out)
 {
     struct audio_device *adev = out->dev;
     int i;
+
+    if (adev->mode == AUDIO_MODE_IN_CALL) {
+        if (voice_is_in_call(adev))
+            return;
+    }
+
     ALOGD("%s,out = %p,device = 0x%x, standby = %d",__FUNCTION__,out,out->device,out->standby);
     if (!out->standby) {
         for (i = 0; i < SND_OUT_SOUND_CARD_MAX; i++) {
@@ -2560,6 +2643,11 @@ static ssize_t out_write(struct audio_stream_out *stream, const void* buffer,
     size_t newbytes = bytes * 2;
     int i,card;
     uint64_t startTime = 0, endTime, cost;
+
+    if (adev->mode == AUDIO_MODE_IN_CALL) {
+        if (voice_is_in_call(adev))
+            return bytes;
+    }
 
     /* FIXME This comment is no longer correct
      * acquiring hw device mutex systematically is useful if a low
@@ -3864,6 +3952,9 @@ static int adev_set_voice_volume(struct audio_hw_device *dev, float volume)
 {
     int ret = 0;
     struct audio_device *adev = (struct audio_device *)dev;
+
+    voice_set_volume(adev, volume);
+
     if(adev->mode == AUDIO_MODE_IN_CALL) {
         if (volume < 0.0) {
             volume = 0.0;
@@ -3904,7 +3995,17 @@ static int adev_set_mode(struct audio_hw_device *dev, audio_mode_t mode)
     struct audio_device *adev = (struct audio_device *)dev;
 
     ALOGD("%s: set_mode = %d", __func__, mode);
-    adev->mode = mode;
+    if (adev->mode != mode) {
+        if ((mode == AUDIO_MODE_NORMAL || mode == AUDIO_MODE_IN_COMMUNICATION)) {
+            adev->voice.route = AUDIO_DEVICE_NONE;
+
+            if (voice_is_in_call(adev)) {
+                voice_stop_incall(adev);
+            }
+        }
+
+        adev->mode = mode;
+    }
 
     return 0;
 }
@@ -3922,6 +4023,10 @@ static int adev_set_mic_mute(struct audio_hw_device *dev, bool state)
     struct audio_device *adev = (struct audio_device *)dev;
 
     adev->mic_mute = state;
+
+    if (adev->mode == AUDIO_MODE_IN_CALL) {
+        voice_set_mic_mute(adev, state);
+    }
 
     return 0;
 }
@@ -4309,6 +4414,17 @@ static int adev_create_audio_patch(struct audio_hw_device *dev,
             }
             unlock_all_outputs(adev, NULL);
         }
+
+        /* FIXME: We only support one route for voice call. */
+        if (adev->mode == AUDIO_MODE_IN_CALL) {
+            if (adev->voice.route != out->devices[0]) {
+                if (voice_is_in_call(adev))
+                    voice_stop_incall(adev);
+
+                adev->voice.route = out->devices[0];
+                voice_start_incall(adev);
+            }
+        }
     } else {
         // All other cases are invalid.
         ALOGE("%s() invalid case", __func__);
@@ -4461,6 +4577,8 @@ static int adev_open(const hw_module_t* module, const char* name,
 
     adev->bt_wb_speech_enabled = false;
     adev->bt_sco_reroute = 0;
+
+    voice_init(adev);
 
     adev_open_init(adev);
     return 0;

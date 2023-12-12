@@ -15,7 +15,8 @@
 LOCAL_PATH := $(call my-dir)
 
 commonSrcFiles := \
-   utils/audio_time.c       \
+   utils/audio_time.c \
+   utils/channel.c \
    bitstream/audio_iec958.c \
    bitstream/audio_bitstream.c \
    bitstream/audio_bitstream_manager.c \
@@ -24,7 +25,12 @@ commonSrcFiles := \
    alsa_mixer.c \
    voice_preprocess.c \
    audio_hw_hdmi.c \
-   denoise/rkdenoise.c
+   denoise/rkdenoise.c \
+   voice/device.c \
+   voice/stream.c \
+   voice/session.c \
+   voice/voice.c \
+   voice/effect.c
 
 ifeq ($(strip $(BOARD_USE_AUDIO_EQDRC)),true)
 commonSrcFiles += voice_eq_preprocess.c
@@ -95,7 +101,8 @@ endif
 
 commonCFlags += -Wno-error
 
-commonSharedLibraries := liblog libcutils libaudioutils libaudioroute libhardware_legacy libspeexresampler
+commonSharedLibraries := liblog libcutils libaudioutils libaudioroute \
+                         libhardware_legacy libspeexresampler libxml2
 #API 31 -> Android 12.0, Android 12.0 link libtinyalsa_iec958
 ifneq (1, $(strip $(shell expr $(PLATFORM_SDK_VERSION) \< 31)))
     commonSharedLibraries += libtinyalsa_iec958
@@ -118,6 +125,15 @@ LOCAL_MODULE_SUFFIX := .so
 LOCAL_SRC_FILES := denoise/skv/libanr.so
 include $(BUILD_PREBUILT)
 
+include $(CLEAR_VARS)
+LOCAL_MODULE := session.xml
+LOCAL_VENDOR_MODULE := true
+LOCAL_MODULE_TAGS := optional
+LOCAL_MODULE_CLASS := ETC
+LOCAL_SRC_FILES := config/voice/session.xml
+LOCAL_MODULE_PATH := $(TARGET_OUT_VENDOR_ETC)
+include $(BUILD_PREBUILT)
+
 #primary hal
 include $(CLEAR_VARS)
 LOCAL_MODULE := audio.primary.$(TARGET_BOARD_HARDWARE)
@@ -131,6 +147,7 @@ LOCAL_CFLAGS += -DPRIMARY_HAL
 LOCAL_SHARED_LIBRARIES := $(commonSharedLibraries)
 LOCAL_STATIC_LIBRARIES := $(commonStaticLibraries)
 LOCAL_MODULE_TAGS := optional
+LOCAL_REQUIRED_MODULES := session.xml
 include $(BUILD_SHARED_LIBRARY)
 
 #make extend hal so for multiaudio
