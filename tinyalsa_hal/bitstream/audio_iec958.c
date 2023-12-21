@@ -153,7 +153,7 @@ static unsigned int iec958_parity(unsigned int data) {
     return (parity & 1);
 }
 
-static uint32_t iec958_subframe(rk_iec958 *iec, uint32_t data, int channel) {
+static uint32_t iec958_subframe(rk_iec958 *iec, uint32_t data, int channel __unused) {
     unsigned int byte = iec->counter >> 3;
     unsigned int mask = 1 << (iec->counter - (byte << 3));
 
