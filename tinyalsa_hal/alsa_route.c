@@ -1071,7 +1071,7 @@ out:
 
 int route_to_index(audio_devices_t device)
 {
-    switch (device) {
+    switch ((int)device) {
     /* Input */
     case AUDIO_DEVICE_IN_BUILTIN_MIC:
         return MAIN_MIC_CAPTURE_ROUTE;
@@ -1109,7 +1109,7 @@ int route_to_index(audio_devices_t device)
 
 int route_to_incall(audio_devices_t device)
 {
-    switch (device) {
+    switch ((int)device) {
     case AUDIO_DEVICE_OUT_SPEAKER:
         return SPEAKER_INCALL_ROUTE;
     case AUDIO_DEVICE_OUT_WIRED_HEADSET:
