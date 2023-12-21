@@ -582,8 +582,8 @@ static void thread_loop(rk_voice_handle* handle)
 
             // resample raw buffer to processed samplerate
             if (playback_samplerate != process_samplerate) {
-                int in_sample = playback_min_buffersize / playback_channel / 2;
-                int out_sample = in_sample;
+                spx_uint32_t in_sample = playback_min_buffersize / playback_channel / 2;
+                spx_uint32_t out_sample = in_sample;
                 char tmp_resample_buffer[playback_min_buffersize];
 
                 memcpy(tmp_resample_buffer, tmp_playback_buffer, playback_min_buffersize);
@@ -595,8 +595,8 @@ static void thread_loop(rk_voice_handle* handle)
             }
 
             if (capture_samplerate != process_samplerate) {
-                int in_sample = capture_min_buffersize / capture_channel / 2;
-                int out_sample = in_sample;
+                spx_uint32_t in_sample = capture_min_buffersize / capture_channel / 2;
+                spx_uint32_t out_sample = in_sample;
                 char tmp_resample_buffer[playback_min_buffersize];
                 memcpy(tmp_resample_buffer, tmp_capture_buffer, capture_min_buffersize);
                 memset(tmp_capture_buffer, 0x00, capture_min_buffersize);
@@ -622,8 +622,8 @@ static void thread_loop(rk_voice_handle* handle)
 
             // upresample the processed buffer to raw buffer samplerate
             if (playback_samplerate != process_samplerate) {
-                int in_sample = PROCESS_BUFFER_SIZE;
-                int out_sample = playback_min_buffersize;
+                spx_uint32_t in_sample = PROCESS_BUFFER_SIZE;
+                spx_uint32_t out_sample = playback_min_buffersize;
                 memset(tmp_playback_buffer, 0x00, playback_min_buffersize);
                 memcpy(tmp_playback_buffer, tmp_outplayback_buffer, process_buffer_size);
                 speex_resampler_process_interleaved_int(handle->speexPlaybackUpResample,
@@ -634,8 +634,8 @@ static void thread_loop(rk_voice_handle* handle)
             }
 
             if (capture_samplerate != process_samplerate) {
-                int in_sample = PROCESS_BUFFER_SIZE;
-                int out_sample = capture_min_buffersize;
+                spx_uint32_t in_sample = PROCESS_BUFFER_SIZE;
+                spx_uint32_t out_sample = capture_min_buffersize;
                 memset(tmp_capture_buffer, 0x00, capture_min_buffersize);
                 memcpy(tmp_capture_buffer, tmp_outcapture_buffer, process_buffer_size);
                 speex_resampler_process_interleaved_int(handle->speexCapureUpResample,
