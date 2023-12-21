@@ -34,6 +34,9 @@
 #include "alsa_route.h"
 
 #define __force
+#ifdef __bitwise
+#undef __bitwise
+#endif
 #define __bitwise
 #define __user
 #include "asound.h"

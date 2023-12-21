@@ -32,7 +32,16 @@
 
 #include "voice.h"
 
+#ifdef LOG_NDEBUG
+#undef LOG_NDEBUG
+#endif
+
 #define LOG_NDEBUG 0
+
+#ifdef LOG_TAG
+#undef LOG_TAG
+#endif
+
 #define LOG_TAG "voice"
 
 #define VOICE_SESSION_XML_PATH "/vendor/etc/session.xml"

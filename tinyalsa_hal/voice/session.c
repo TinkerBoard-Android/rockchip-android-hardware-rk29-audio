@@ -28,7 +28,16 @@
 #include "utils/channel.h"
 #include "voice.h"
 
+#ifdef LOG_NDEBUG
+#undef LOG_NDEBUG
+#endif
+
 #define LOG_NDEBUG 0
+
+#ifdef LOG_TAG
+#undef LOG_TAG
+#endif
+
 #define LOG_TAG "voice-session"
 
 static size_t voice_correct_frames_size(unsigned int rate_in, unsigned int rate_out, int frames)

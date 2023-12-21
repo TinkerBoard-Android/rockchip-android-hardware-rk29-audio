@@ -28,7 +28,16 @@
 
 #include "voice.h"
 
+#ifdef LOG_NDEBUG
+#undef LOG_NDEBUG
+#endif
+
 #define LOG_NDEBUG 0
+
+#ifdef LOG_TAG
+#undef LOG_TAG
+#endif
+
 #define LOG_TAG "voice-device"
 
 /* NOTE: Enable 16ms period to apply rockchip audio preprocess. */

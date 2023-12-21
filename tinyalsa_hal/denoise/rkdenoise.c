@@ -28,6 +28,9 @@
 #include "skv/skv_anr.h"
 
 //#define LOG_NDEBUG 0
+#ifdef LOG_TAG
+#undef LOG_TAG
+#endif
 #define LOG_TAG "RKDENOISE"
 
 typedef struct SKVANRParam_ {

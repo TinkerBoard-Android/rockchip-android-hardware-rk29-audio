@@ -45,15 +45,15 @@
 
 #include "voice_preprocess.h"
 
+#ifdef LOG_TAG
+#undef LOG_TAG
+#endif
 #define LOG_TAG "voice_process"
 
 
 #define MAX_BUFFER_SIZE (500 * 1024)
 #define PROCESS_BUFFER_SIZE (256)
 #define FILE_PATH "/etc/RK_VoicePara.bin"
-#define false (0)
-#define true  (1)
-#define bool  int
 
 //#define ALSA_3A_DEBUG
 #ifdef ALSA_3A_DEBUG
