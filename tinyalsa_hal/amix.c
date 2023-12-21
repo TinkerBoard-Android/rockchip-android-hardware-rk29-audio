@@ -63,8 +63,8 @@ int main(int argc, char **argv)
     int r, i, c;
 	//struct audio_route *ar;
     for (i = 0; i < argc; i++) {
-        if ((strncmp(argv[i], "-c", sizeof(argv[i])) == 0) ||
-            (strncmp(argv[i], "-card", sizeof(argv[i])) == 0)) {
+        if ((strcmp(argv[i], "-c") == 0) ||
+            (strcmp(argv[i], "-card") == 0)) {
 
             i++;
             if (i >= argc) {
