@@ -63,6 +63,7 @@
 #include "utils/audio_time.h"
 #include "utils/channel.h"
 
+#include <inttypes.h>
 #include <unistd.h>
 #include <fcntl.h>
 #include <ctype.h>
@@ -3375,7 +3376,7 @@ static int adev_get_microphones(const struct audio_hw_device *dev,
     mic_array->device = -2147483644;
     strcpy(mic_array->address,address);
 
-    ALOGD("%s,get capture mic actual_mic_count =%d",__func__,actual_mic_count);
+    ALOGD("%s,get capture mic actual_mic_count =%zu", __func__, actual_mic_count);
     *mic_count = actual_mic_count;
     return 0;
 }
@@ -3404,7 +3405,7 @@ static int in_get_capture_position(const struct audio_stream_in *stream,
             *frames = in->frames_read + avail;
             *time = timestamp.tv_sec * 1000000000LL + timestamp.tv_nsec;
             ret = 0;
-            ALOGD("Pos: %lld %lld", *time, *frames);
+            ALOGD("Pos: %" PRId64 " %" PRId64, *time, *frames);
         }
     }
 exit:
@@ -3455,7 +3456,7 @@ static int in_get_active_microphones(const struct audio_stream_in *stream,
     pthread_mutex_unlock(&adev->lock);
     pthread_mutex_unlock(&in->lock);
 
-    ALOGD("%s,get active mic actual_mic_count =%d", __func__, actual_mic_count);
+    ALOGD("%s,get active mic actual_mic_count =%zu", __func__, actual_mic_count);
     *mic_count = actual_mic_count;
     return 0;
 }

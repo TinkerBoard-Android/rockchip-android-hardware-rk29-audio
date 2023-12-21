@@ -123,7 +123,7 @@ static void dump_out_data(const void* buffer,size_t bytes, int *size)
     if(fd == NULL) {
         fd=fopen("/data/1.pcm","wb+");
         if(fd == NULL) {
-            ALOGD("DEBUG open  error =%d ,errno = %d",fd,errno);
+            ALOGD("DEBUG open  error =%p ,errno = %d", fd, errno);
             offset = 0;
         }
     }
