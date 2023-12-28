@@ -22,8 +22,6 @@
  * @date    2023-04-12
  */
 
-#include <libxml/parser.h>
-#include <libxml/tree.h>
 #include <cutils/list.h>
 
 #include "alsa_mixer.h"
@@ -31,6 +29,7 @@
 #include "audio_hw.h"
 
 #include "voice.h"
+#include "profile.h"
 
 #ifdef LOG_NDEBUG
 #undef LOG_NDEBUG
@@ -43,96 +42,6 @@
 #endif
 
 #define LOG_TAG "voice"
-
-#define VOICE_SESSION_XML_PATH "/vendor/etc/session.xml"
-
-static int voice_load_xml(struct audio_device *adev)
-{
-    xmlDocPtr config;
-    xmlNodePtr session;
-    xmlNodePtr child;
-    xmlNodePtr devices;
-    xmlNodePtr streams;
-    struct voice_device *device;
-    struct voice_stream *stream;
-    int i;
-    int ret;
-
-    config = xmlParseFile(VOICE_SESSION_XML_PATH);
-    if (!config) {
-        ALOGE("No session configuration");
-        ret = -EINVAL;
-        goto err;
-    }
-
-    session = xmlDocGetRootElement(config);
-    if (!session) {
-        ALOGE("No session configuration");
-        ret = -EINVAL;
-        goto cleanup_config;
-    }
-
-    child = session->xmlChildrenNode;
-    while (child) {
-        if (!xmlStrcmp(child->name, (const xmlChar *)"devices"))
-            devices = child;
-        else if (!xmlStrcmp(child->name, (const xmlChar *)"streams"))
-            streams = child;
-
-        child = child->next;
-    }
-
-    if (!devices || !streams) {
-        ALOGE("No devices or streams configuration");
-        ret = -EINVAL;
-        goto cleanup_config;
-    }
-
-    ret = voice_load_device(adev, devices);
-    if (ret) {
-        ALOGE("failed to load device");
-        goto cleanup_device;
-    }
-
-    ret = voice_load_stream(adev, streams);
-    if (ret) {
-        ALOGE("failed to load device");
-        goto cleanup_stream;
-    }
-
-    voice_dump_device(adev);
-    voice_dump_stream(adev);
-    xmlFreeDoc(config);
-
-    return 0;
-
-cleanup_stream:
-    if (adev->voice.stream_num) {
-        free(adev->voice.streams);
-        adev->voice.streams = NULL;
-        adev->voice.stream_num = 0;
-    }
-
-cleanup_device:
-    if (adev->voice.device_num) {
-        for (i = 0; i < adev->voice.device_num; ++i) {
-            device = &adev->voice.devices[i];
-
-            if (device->name)
-                free(device->name);
-        }
-
-        free(adev->voice.devices);
-        adev->voice.devices = NULL;
-        adev->voice.device_num = 0;
-    }
-
-cleanup_config:
-    xmlFreeDoc(config);
-
-err:
-    return ret;
-}
 
 static void voice_release_route(struct audio_device *adev)
 {
@@ -331,7 +240,7 @@ int voice_init(struct audio_device *adev)
     adev->voice.device_num = 0;
     adev->voice.volume = 1.0f;
 
-    ret = voice_load_xml(adev);
+    ret = voice_load_profile(adev);
     if (ret)
         return ret;
 

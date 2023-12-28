@@ -25,6 +25,8 @@
 #ifndef VOICE_SESSION_H
 #define VOICE_SESSION_H
 
+#include <limits.h>
+
 /*
  * NOTE: Each session has 1 stream, and each stream has 4 device (source or sink
  * with their backends), so the maximun of sound cards is 2 * 4. But note that

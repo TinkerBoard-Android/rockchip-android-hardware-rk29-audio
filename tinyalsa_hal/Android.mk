@@ -30,7 +30,8 @@ commonSrcFiles := \
    voice/stream.c \
    voice/session.c \
    voice/voice.c \
-   voice/effect.c
+   voice/effect.c \
+   voice/profile.c
 
 ifeq ($(strip $(BOARD_USE_AUDIO_EQDRC)),true)
 commonSrcFiles += voice_eq_preprocess.c

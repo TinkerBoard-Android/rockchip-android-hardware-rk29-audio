@@ -25,9 +25,6 @@
 #ifndef VOICE_DEVICE_H
 #define VOICE_DEVICE_H
 
-#include <libxml/parser.h>
-#include <libxml/tree.h>
-
 /*
  *  | Front End PCMs    |  SoC DSP  | Back End DAIs | Audio devices |
  *                      *************
@@ -156,6 +153,5 @@ struct voice_device {
 };
 
 void voice_dump_device(struct audio_device *adev);
-int voice_load_device(struct audio_device *adev, xmlNodePtr nodes);
 
 #endif

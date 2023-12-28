@@ -52,7 +52,6 @@ struct voice_stream {
 };
 
 void voice_dump_stream(struct audio_device *adev);
-int voice_load_stream(struct audio_device *adev, xmlNodePtr nodes);
 int voice_open_stream(struct voice_session *session);
 void voice_stop_stream(struct voice_session *session);
 
