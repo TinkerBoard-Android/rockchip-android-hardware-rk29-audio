@@ -521,7 +521,7 @@ static struct stream_out* adev_get_stream_out_by_io_handle_l(
     struct listnode *node;
     list_for_each (node, &adev->output_stream_list) {
         struct stream_out *out = node_to_item(node, struct stream_out, list_node);
-        if (out->handle == handle) {
+        if (out && out->handle == handle) {
             return out;
         }
     }
@@ -543,7 +543,7 @@ static struct stream_in* adev_get_stream_in_by_io_handle_l(
     struct listnode *node;
     list_for_each (node, &adev->input_stream_list) {
         struct stream_in *in = node_to_item(node, struct stream_in, list_node);
-        if (in->handle == handle) {
+        if (in && in->handle == handle) {
             return in;
         }
     }
@@ -555,7 +555,7 @@ static struct stream_out* adev_get_stream_out_by_patch_handle_l(
     struct listnode *node;
     list_for_each (node, &adev->output_stream_list) {
         struct stream_out *out = node_to_item(node, struct stream_out, list_node);
-        if (out->patch_handle == patch_handle) {
+        if (out && out->patch_handle == patch_handle) {
             return out;
         }
     }
@@ -579,7 +579,7 @@ static struct stream_in* adev_get_stream_in_by_patch_handle_l(
     struct listnode *node;
     list_for_each (node, &adev->input_stream_list) {
         struct stream_in *in = node_to_item(node, struct stream_in, list_node);
-        if (in->patch_handle == patch_handle) {
+        if (in && in->patch_handle == patch_handle) {
             return in;
         }
     }
