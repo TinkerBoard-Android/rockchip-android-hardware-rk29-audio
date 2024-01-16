@@ -135,9 +135,11 @@ static int voice_parse_device_snd_pcm(struct voice_device *device, struct device
 {
     int tmp = -1;
 
-    tmp = atoi((const char *)attr->snd_pcm);
-    if (tmp == -1)
-        return -EINVAL;
+    if (attr->snd_pcm) {
+        tmp = atoi((const char *)attr->snd_pcm);
+        if (tmp == -1)
+            return -EINVAL;
+    }
 
     device->snd_pcm = tmp;
 
@@ -239,7 +241,7 @@ static int voice_validate_device_attr(struct device_xml *attr)
      * NOTE: A backend is necessary to hostless FE, and is optional to
      * other dailink types.
      */
-    if (!attr->name || !attr->snd_card || !attr->snd_pcm || !attr->type)
+    if (!attr->name || !attr->snd_card || !attr->type)
         return -EINVAL;
 
     return 0;

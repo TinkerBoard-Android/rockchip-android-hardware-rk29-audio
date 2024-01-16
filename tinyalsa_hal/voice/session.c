@@ -379,7 +379,7 @@ int voice_prepare_session(struct audio_device *adev)
             return ret;
 
         /* NOTE: Create resampler */
-        if ((stream->sink && stream->source) &&
+        if ((session->pcm_tx && session->pcm_rx) &&
             (stream->sink->config->rate != stream->source->config->rate) &&
             (!session->resampler)) {
             ALOGD("%s: create resampler", __FUNCTION__);
@@ -396,7 +396,7 @@ int voice_prepare_session(struct audio_device *adev)
         }
 
         /* NOTE: Allocate buffer and prepare dump configurations */
-        if (stream->sink && stream->source) {
+        if (session->pcm_tx && session->pcm_rx) {
             ret = voice_prepare_buffer(session);
             if (ret)
                 return ret;

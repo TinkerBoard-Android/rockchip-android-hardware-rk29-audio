@@ -43,7 +43,7 @@
 static int voice_open_pcm(struct voice_session *session, bool is_sink)
 {
     const struct voice_device *device;
-    struct pcm **pcm;
+    struct pcm **pcm = NULL;
     unsigned int flags;
 
     if (is_sink) {
@@ -59,12 +59,15 @@ static int voice_open_pcm(struct voice_session *session, bool is_sink)
             pcm = &session->pcm_hostless_tx;
         else
             pcm = &session->pcm_hostless_rx;
-    } else {
+    } else if (device->type == VOICE_DAILINK_FE_BE) {
         if (is_sink)
             pcm = &session->pcm_tx;
         else
             pcm = &session->pcm_rx;
     }
+
+    if (!pcm)
+        return 0;
 
     *pcm = pcm_open(device->snd_card, device->snd_pcm, flags, device->config);
 
@@ -131,7 +134,7 @@ static int voice_open_pcm_full(struct voice_session *session, bool is_sink)
 static void voice_stop_pcm(struct voice_session *session, bool is_sink)
 {
     const struct voice_device *device;
-    struct pcm *pcm;
+    struct pcm *pcm = NULL;
 
     if (is_sink)
         device = session->stream->sink;
@@ -143,14 +146,15 @@ static void voice_stop_pcm(struct voice_session *session, bool is_sink)
             pcm = session->pcm_hostless_tx;
         else
             pcm = session->pcm_hostless_rx;
-    } else {
+    } else if (device->type == VOICE_DAILINK_FE_BE) {
         if (is_sink)
             pcm = session->pcm_tx;
         else
             pcm = session->pcm_rx;
     }
 
-    pcm_stop(pcm);
+    if (pcm)
+        pcm_stop(pcm);
 }
 
 static void voice_stop_pcm_full(struct voice_session *session, bool is_sink)
