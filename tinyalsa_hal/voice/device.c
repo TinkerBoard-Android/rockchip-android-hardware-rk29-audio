@@ -76,5 +76,11 @@ void voice_dump_device(struct audio_device *adev)
 
         if (device->quirks)
             voice_dump_quirks(device->quirks);
+
+        ALOGD("  channels = %d", device->config->channels);
+        ALOGD("  rate = %d", device->config->rate);
+        ALOGD("  period_size = %d", device->config->period_size);
+        ALOGD("  period_count = %d", device->config->period_count);
+        ALOGD("  format = %d", device->config->format);
     }
 }

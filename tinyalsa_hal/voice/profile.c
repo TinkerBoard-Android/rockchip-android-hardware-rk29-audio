@@ -51,6 +51,11 @@ struct device_xml {
     xmlChar *type;
     xmlChar *backend;
     xmlChar *quirks;
+    xmlChar *channels;
+    xmlChar *rate;
+    xmlChar *period_size;
+    xmlChar *period_count;
+    xmlChar *format;
 };
 
 struct stream_xml {
@@ -60,21 +65,15 @@ struct stream_xml {
     xmlChar *quirks;
 };
 
-/* NOTE: Enable 16ms period to apply rockchip audio preprocess. */
+/*
+ * NOTE: This is a pcm configuration template, enable 16ms period to apply
+ * rockchip audio preprocess.
+ */
 static struct pcm_config pcm_config_voice_call = {
     .channels = 2,
     .rate = 8000,
     .period_size = 128,
     .period_count = 2,
-    .format = PCM_FORMAT_S16_LE,
-};
-
-/* NOTE: Enable 16ms period to apply rockchip audio preprocess. */
-static struct pcm_config pcm_config_voice_call_with_ref = {
-    .channels = 4,
-    .rate = 8000,
-    .period_size = 128,
-    .period_count = 4,
     .format = PCM_FORMAT_S16_LE,
 };
 
@@ -195,6 +194,48 @@ static int voice_parse_device_quirks(struct voice_device *device, struct device_
     return 0;
 }
 
+static int voice_parse_device_config(struct voice_device *device, struct device_xml *attr)
+{
+    struct pcm_config *config;
+
+    config = (struct pcm_config *)malloc(sizeof(*config));
+    if (!config)
+        return -ENOMEM;
+
+    memcpy(config, &pcm_config_voice_call, sizeof(*config));
+
+    if (attr->channels)
+        config->channels = atoi((const char *)attr->channels);
+
+    if (attr->rate)
+        config->rate = atoi((const char *)attr->rate);
+
+    if (attr->period_size)
+        config->period_size = atoi((const char *)attr->period_size);
+
+    if (attr->period_count)
+        config->period_count = atoi((const char *)attr->period_count);
+
+    if (attr->format) {
+        if (!xmlStrcmp(attr->format, (const xmlChar *)"PCM_FORMAT_S16_LE"))
+            config->format = PCM_FORMAT_S16_LE;
+        else if (!xmlStrcmp(attr->format, (const xmlChar *)"PCM_FORMAT_S32_LE"))
+            config->format = PCM_FORMAT_S32_LE;
+        else if (!xmlStrcmp(attr->format, (const xmlChar *)"PCM_FORMAT_S8"))
+            config->format = PCM_FORMAT_S8;
+        else if (!xmlStrcmp(attr->format, (const xmlChar *)"PCM_FORMAT_S24_LE"))
+            config->format = PCM_FORMAT_S24_LE;
+        else if (!xmlStrcmp(attr->format, (const xmlChar *)"PCM_FORMAT_S24_3LE"))
+            config->format = PCM_FORMAT_S24_3LE;
+        else if (!xmlStrcmp(attr->format, (const xmlChar *)"PCM_FORMAT_IEC958_SUBFRAME_LE"))
+            config->format = PCM_FORMAT_IEC958_SUBFRAME_LE;
+    }
+
+    device->config = config;
+
+    return 0;
+}
+
 static int voice_get_device_attr(xmlNodePtr node, struct device_xml *attr)
 {
     if (xmlStrcmp(node->name, (const xmlChar *)"device"))
@@ -207,6 +248,11 @@ static int voice_get_device_attr(xmlNodePtr node, struct device_xml *attr)
     attr->type = xmlGetProp(node, BAD_CAST "type");
     attr->backend = xmlGetProp(node, BAD_CAST "backend");
     attr->quirks = xmlGetProp(node, BAD_CAST "quirks");
+    attr->channels = xmlGetProp(node, BAD_CAST "channels");
+    attr->rate = xmlGetProp(node, BAD_CAST "rate");
+    attr->period_size = xmlGetProp(node, BAD_CAST "period_size");
+    attr->period_count = xmlGetProp(node, BAD_CAST "period_count");
+    attr->format = xmlGetProp(node, BAD_CAST "format");
 
     return 0;
 }
@@ -233,6 +279,21 @@ static void voice_put_device_attr(struct device_xml *attr)
 
     if (attr->quirks)
         xmlFree(attr->quirks);
+
+    if (attr->channels)
+        xmlFree(attr->channels);
+
+    if (attr->rate)
+        xmlFree(attr->rate);
+
+    if (attr->period_size)
+        xmlFree(attr->period_size);
+
+    if (attr->period_count)
+        xmlFree(attr->period_count);
+
+    if (attr->format)
+        xmlFree(attr->format);
 }
 
 static int voice_validate_device_attr(struct device_xml *attr)
@@ -291,10 +352,9 @@ static int voice_parse_device(struct audio_device *adev, xmlNodePtr nodes)
         if (ret)
             goto cleanup;
 
-        if (device->quirks & VOICE_DEVICE_CHANNEL_HAS_REFERENCE)
-            device->config = &pcm_config_voice_call_with_ref;
-        else
-            device->config = &pcm_config_voice_call;
+        ret = voice_parse_device_config(device, &attr);
+        if (ret)
+            goto cleanup;
 
         voice_put_device_attr(&attr);
         node = node->next;
@@ -690,8 +750,15 @@ cleanup_device:
         for (i = 0; i < adev->voice.device_num; ++i) {
             device = &adev->voice.devices[i];
 
-            if (device->name)
+            if (device->name) {
                 free(device->name);
+                device->name = NULL;
+            }
+
+            if (device->config) {
+                free(device->config);
+                device->config = NULL;
+            }
         }
 
         free(adev->voice.devices);
