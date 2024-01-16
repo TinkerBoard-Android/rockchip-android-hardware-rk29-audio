@@ -145,6 +145,7 @@ LOCAL_C_INCLUDES += $(commonCIncludes)
 LOCAL_HEADER_LIBRARIES += libhardware_headers
 LOCAL_CFLAGS := $(commonCFlags)
 LOCAL_CFLAGS += -DPRIMARY_HAL
+#LOCAL_CFLAGS += -DSET_VOL_IN_HAL
 LOCAL_SHARED_LIBRARIES := $(commonSharedLibraries)
 LOCAL_STATIC_LIBRARIES := $(commonStaticLibraries)
 LOCAL_MODULE_TAGS := optional
