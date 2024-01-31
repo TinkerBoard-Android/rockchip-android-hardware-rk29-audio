@@ -170,7 +170,6 @@ struct audio_device {
     audio_source_t input_source;
     audio_channel_mask_t in_channel_mask;
 
-    struct stream_out *outputs[OUTPUT_TOTAL];
     pthread_mutex_t lock_outputs; /* see note below on mutex acquisition order */
     unsigned int mode;
     bool   screenOff;

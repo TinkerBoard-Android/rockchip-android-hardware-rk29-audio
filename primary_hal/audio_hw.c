@@ -406,27 +406,6 @@ int get_input_source_id(audio_source_t source)
 }
 
 /**
- * @brief force_non_hdmi_out_standby
- * must be called with hw device outputs list, all out streams, and hw device mutexes locked
- *
- * @param adev
- */
-static void force_non_hdmi_out_standby(struct audio_device *adev)
-{
-    enum output_type type;
-    struct stream_out *out;
-    for (type = 0; type < OUTPUT_TOTAL; ++type) {
-        out = adev->outputs[type];
-        if (type == OUTPUT_HDMI_MULTI|| !out)
-            continue;
-        /* This will never recurse more than 2 levels deep. */
-        do_out_standby(out);
-    }
-}
-
-
-
-/**
  * @brief getOutputRouteFromDevice
  *
  * @param device
@@ -1205,9 +1184,6 @@ static void open_sound_card_policy(struct stream_out *out)
             /*
              * hdmi is taken by direct/mulit pcm output
              */
-            if(adev->outputs[OUTPUT_HDMI_MULTI] == NULL) {
-                out->devices[out->num_configs++] = AUDIO_DEVICE_OUT_AUX_DIGITAL;
-            }
         }
 
         if(adev->dev_out[SND_OUT_SOUND_CARD_SPDIF].card != SND_OUT_SOUND_CARD_UNKNOWN){
@@ -1296,15 +1272,6 @@ static int start_output_stream(struct stream_out *out)
      * because we have not supported for digital mix in libtinyalsa.
      */
     if (adev->mode == AUDIO_MODE_IN_CALL) {
-        return 0;
-    }
-
-    //ALOGD("%s:%d out = %p,device = 0x%x,outputs[OUTPUT_HDMI_MULTI] = %p",__FUNCTION__,__LINE__,out,out->device,adev->outputs[OUTPUT_HDMI_MULTI]);
-    if (out == adev->outputs[OUTPUT_HDMI_MULTI]) {
-        force_non_hdmi_out_standby(adev);
-    } else if (adev->outputs[OUTPUT_HDMI_MULTI] &&
-            !adev->outputs[OUTPUT_HDMI_MULTI]->standby) {
-        out->disabled = true;
         return 0;
     }
 
@@ -1926,36 +1893,6 @@ static int out_set_format(struct audio_stream *stream, audio_format_t format)
 }
 
 /**
- * @brief output_devices
- * Return the set of output devices associated with active streams
- * other than out.  Assumes out is non-NULL and out->dev is locked.
- *
- * @param out
- *
- * @returns
- */
-static audio_devices_t output_devices(struct stream_out *out)
-{
-    struct audio_device *dev = out->dev;
-    enum output_type type;
-    audio_devices_t devices = AUDIO_DEVICE_NONE;
-
-    for (type = 0; type < OUTPUT_TOTAL; ++type) {
-        struct stream_out *other = dev->outputs[type];
-        if (other && (other != out) && !other->standby) {
-            // TODO no longer accurate
-            /* safe to access other stream without a mutex,
-             * because we hold the dev lock,
-             * which prevents the other stream from being closed
-             */
-            devices |= other->device;
-        }
-    }
-
-    return devices;
-}
-
-/**
  * @brief do_out_standby
  * must be called with hw device outputs list, all out streams, and hw device mutex locked
  *
@@ -1981,16 +1918,10 @@ static void do_out_standby(struct stream_out *out)
         }
         out->standby = true;
         out->nframes = 0;
-        if (out == adev->outputs[OUTPUT_HDMI_MULTI]) {
-            /* force standby on low latency output stream so that it can reuse HDMI driver if
-             * necessary when restarted */
-            force_non_hdmi_out_standby(adev);
-        }
 #ifdef USE_DRM
         mixer_mode_set(out);
 #endif
         /* re-calculate the set of active devices from other streams */
-        adev->out_device = output_devices(out);
 
 #ifdef AUDIO_3A
         if (adev->voice_api != NULL) {
@@ -2021,42 +1952,17 @@ static void do_out_standby(struct stream_out *out)
     }
 }
 
-/**
- * @brief lock_all_outputs
- * lock outputs list, all output streams, and device
- *
- * @param adev
- */
-static void lock_all_outputs(struct audio_device *adev)
+static void lock_stream(struct audio_device *adev, struct stream_out *stream)
 {
-    enum output_type type;
-    pthread_mutex_lock(&adev->lock_outputs);
-    for (type = 0; type < OUTPUT_TOTAL; ++type) {
-        struct stream_out *out = adev->outputs[type];
-        if (out)
-            pthread_mutex_lock(&out->lock);
-    }
+    pthread_mutex_lock(&stream->lock);
     pthread_mutex_lock(&adev->lock);
 }
 
-/**
- * @brief unlock_all_outputs
- * unlock device, all output streams (except specified stream), and outputs list
- *
- * @param adev
- * @param except
- */
-static void unlock_all_outputs(struct audio_device *adev, struct stream_out *except)
+static void unlock_stream(struct audio_device *adev, struct stream_out *stream)
 {
     /* unlock order is irrelevant, but for cleanliness we unlock in reverse order */
     pthread_mutex_unlock(&adev->lock);
-    enum output_type type = OUTPUT_TOTAL;
-    do {
-        struct stream_out *out = adev->outputs[--type];
-        if (out && out != except)
-            pthread_mutex_unlock(&out->lock);
-    } while (type != (enum output_type) 0);
-    pthread_mutex_unlock(&adev->lock_outputs);
+    pthread_mutex_unlock(&stream->lock);
 }
 
 /**
@@ -2071,11 +1977,11 @@ static int out_standby(struct audio_stream *stream)
     struct stream_out *out = (struct stream_out *)stream;
     struct audio_device *adev = out->dev;
 
-    lock_all_outputs(adev);
+    lock_stream(adev, out);
 
     do_out_standby(out);
 
-    unlock_all_outputs(adev, NULL);
+    unlock_stream(adev, out);
 
     return 0;
 }
@@ -2331,13 +2237,6 @@ static int out_set_volume(struct audio_stream_out *stream, float left,
      * is not allowed to close the stream concurrently with this API
      *  pthread_mutex_lock(&adev->lock_outputs);
      */
-    bool is_HDMI = out == adev->outputs[OUTPUT_HDMI_MULTI];
-    /*  pthread_mutex_unlock(&adev->lock_outputs); */
-    if (is_HDMI) {
-        /* only take left channel into account: the API is for stereo anyway */
-        out->muted = (left == 0.0f);
-        return 0;
-    }
     return -ENOSYS;
 }
 /**
@@ -2420,7 +2319,7 @@ static void check_hdmi_reconnect(struct stream_out *out)
     }
 
     struct audio_device *adev = out->dev;
-    lock_all_outputs(adev);
+    lock_stream(adev, out);
     /*
      * if snd_reopen is set to true, this means we need to reopen sound card.
      * There are a situation, we need to do this:
@@ -2441,7 +2340,7 @@ static void check_hdmi_reconnect(struct stream_out *out)
   //      do_out_standby(out);
   //      reset_bitstream_buf(out);
     }
-    unlock_all_outputs(adev,NULL);
+    unlock_stream(adev, out);
     /*
      * audio hal recived the msg of hdmi plugin, and other part of sdk will reviced it too.
      * Other part(maybe hwc) will config hdmi after it reviced the msg.
@@ -2688,18 +2587,18 @@ static ssize_t out_write(struct audio_stream_out *stream, const void* buffer,
     pthread_mutex_lock(&out->lock);
     if (out->standby) {
         pthread_mutex_unlock(&out->lock);
-        lock_all_outputs(adev);
+        lock_stream(adev, out);
         if (!out->standby) {
-            unlock_all_outputs(adev, out);
+            unlock_stream(adev, out);
             goto false_alarm;
         }
         ret = start_output_stream(out);
         if (ret < 0) {
-            unlock_all_outputs(adev, NULL);
+            unlock_stream(adev, out);
             goto final_exit;
         }
         out->standby = false;
-        unlock_all_outputs(adev, out);
+        unlock_stream(adev, out);
     }
 
 false_alarm:
@@ -2819,9 +2718,9 @@ final_exit:
          * recovery this state. It can only recovery by reopen sound card.
          */
         if (!out->standby && !out->disabled) {
-            lock_all_outputs(adev);
+            lock_stream(adev, out);
             do_out_standby(out);
-            unlock_all_outputs(adev, NULL);
+            unlock_stream(adev, out);
         }
     }
 
@@ -3752,14 +3651,6 @@ static int adev_open_output_stream(struct audio_hw_device *dev,
     out->standby = true;
     out->nframes = 0;
 
-    pthread_mutex_lock(&adev->lock_outputs);
-    if (adev->outputs[type]) {
-        pthread_mutex_unlock(&adev->lock_outputs);
-        ret = -EBUSY;
-        goto err_open;
-    }
-    adev->outputs[type] = out;
-    pthread_mutex_unlock(&adev->lock_outputs);
     adev_add_stream_to_list(out->dev, &out->dev->output_stream_list, &out->list_node);
     *stream_out = &out->stream;
 
@@ -3790,12 +3681,6 @@ static void adev_close_output_stream(struct audio_hw_device *dev,
     out_standby(&stream->common);
     adev = (struct audio_device *)dev;
     pthread_mutex_lock(&adev->lock_outputs);
-    for (type = 0; type < OUTPUT_TOTAL; ++type) {
-        if (adev->outputs[type] == (struct stream_out *) stream) {
-            adev->outputs[type] = NULL;
-            break;
-        }
-    }
 
     {
         struct stream_out *out = (struct stream_out *)stream;
@@ -3865,14 +3750,7 @@ static int adev_set_parameters(struct audio_hw_device *dev, const char *kvpairs)
     ret = str_parms_get_str(parms, AUDIO_PARAMETER_DEVICE_CONNECT, // hdmi reconnect
                             value, sizeof(value));
     if (ret >= 0) {
-        int device = atoi(value);
-        if(device == (int)AUDIO_DEVICE_OUT_AUX_DIGITAL){
-            struct stream_out *out = adev->outputs[OUTPUT_HDMI_MULTI];
-            if((out != NULL) && is_bitstream(out) && (out->device == AUDIO_DEVICE_OUT_AUX_DIGITAL)) {
-                ALOGD("%s: hdmi connect when audio stream is output over hdmi, do something,out = %p",__FUNCTION__,out);
-                out->snd_reopen = true;
-            }
-        }
+
     }
 #endif
     ret = str_parms_get_str(parms, AUDIO_PARAMETER_KEY_BT_SCO_WB, value, sizeof(value));
@@ -4438,22 +4316,22 @@ static int adev_create_audio_patch(struct audio_hw_device *dev,
         }
         device_unlock(adev);
 
-        lock_all_outputs(adev);
+        lock_stream(adev, out);
         do_out_standby(out);
-        unlock_all_outputs(adev, NULL);
+        unlock_stream(adev, out);
         *patch_handle = *handle;
         if (!wasStandby) {
-            lock_all_outputs(adev);
+            lock_stream(adev, out);
             if (in != NULL) {
                 ret = start_output_stream(out);
                 if (ret < 0) {
                     ALOGE("%s() start_output_stream fail", __func__);
-                    unlock_all_outputs(adev, NULL);
+                    unlock_stream(adev, out);
                     return -EINVAL;
                 }
                 out->standby = false;
             }
-            unlock_all_outputs(adev, NULL);
+            unlock_stream(adev, out);
         }
 
         /* FIXME: We only support one route for voice call. */
@@ -4483,10 +4361,10 @@ static int adev_release_audio_patch(struct audio_hw_device *dev,
     struct stream_out *out = adev_get_stream_out_by_patch_handle_l(adev, handle);
     device_unlock(adev);
     if (out != NULL) {
-        lock_all_outputs(adev);
+        lock_stream(adev, out);
         do_out_standby(out);
         out->patch_handle = AUDIO_PATCH_HANDLE_NONE;
-        unlock_all_outputs(adev, NULL);
+        unlock_stream(adev, out);
         return 0;
     }
     device_lock(adev);
@@ -4494,10 +4372,10 @@ static int adev_release_audio_patch(struct audio_hw_device *dev,
     device_unlock(adev);
     if (in != NULL) {
         pthread_mutex_lock(&in->lock);
-        lock_all_outputs(adev);
+        pthread_mutex_lock(&adev->lock);
         do_in_standby(in);
-        unlock_all_outputs(adev, NULL);
         in->patch_handle = AUDIO_PATCH_HANDLE_NONE;
+        pthread_mutex_unlock(&adev->lock);
         pthread_mutex_unlock(&in->lock);
         return 0;
     }
@@ -4530,9 +4408,6 @@ static void adev_open_init(struct audio_device *adev)
 
     adev->input_source = AUDIO_SOURCE_DEFAULT;
 
-    for(i =0; i < OUTPUT_TOTAL; i++){
-        adev->outputs[i] = NULL;
-    }
     set_default_dev_info(adev->dev_out, SND_OUT_SOUND_CARD_MAX, 1);
     set_default_dev_info(adev->dev_in, SND_IN_SOUND_CARD_MAX, 1);
     adev->dev_out[SND_OUT_SOUND_CARD_SPEAKER].id = "SPEAKER";
