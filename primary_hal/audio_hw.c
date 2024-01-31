@@ -62,6 +62,9 @@
 #include "codec_config/config.h"
 #include "utils/audio_time.h"
 #include "utils/channel.h"
+#ifdef SUPPORT_AUDIO_HAL_HFP_HF
+#include "audio_hw_hfp.h"
+#endif
 
 #include <inttypes.h>
 #include <unistd.h>
@@ -3755,6 +3758,8 @@ static int adev_set_parameters(struct audio_hw_device *dev, const char *kvpairs)
     struct audio_device *adev = (struct audio_device *)dev;
     struct str_parms *parms = NULL;
     char value[32] = "";
+    int rate;
+    float vol;
     /*
      * ret is the result of str_parms_get_str,
      * if no paramter which str_parms_get_str to get, it will return result < 0 always.
@@ -3793,12 +3798,14 @@ static int adev_set_parameters(struct audio_hw_device *dev, const char *kvpairs)
 
     }
 #endif
+
     ret = str_parms_get_str(parms, AUDIO_PARAMETER_KEY_BT_SCO_WB, value, sizeof(value));
     if (ret >= 0) {
         adev->bt_wb_speech_enabled = !strcmp(value, AUDIO_PARAMETER_VALUE_ON);
         ALOGD("%s: adev:0x%p, bt_wb_speech_enabled = %d",
             __func__, adev, adev->bt_wb_speech_enabled);
     }
+
     ret = str_parms_get_str(parms, "BT_SCO", value, sizeof(value));
     if (ret >= 0) {
         adev->bt_sco_reroute ^= !strcmp(value, AUDIO_PARAMETER_VALUE_ON);
@@ -3807,7 +3814,40 @@ static int adev_set_parameters(struct audio_hw_device *dev, const char *kvpairs)
         }
     }
     ALOGD("%s:bt_wb_speech_enabled = %d, sco reroute=%u",
-            __func__, adev->bt_wb_speech_enabled, adev->bt_sco_reroute);
+        __func__, adev->bt_wb_speech_enabled, adev->bt_sco_reroute);
+
+
+#ifdef SUPPORT_AUDIO_HAL_HFP_HF
+        // HFP enable
+        ret = str_parms_get_str(parms, AUDIO_PARAMETER_HFP_ENABLE, value, sizeof(value));
+        if(ret >= 0) {
+            if (!strncmp(value,"true",sizeof(value))) {
+                if (!adev->hfp_enable)
+                    audio_hfp_run(adev);
+            } else {
+                if (adev->hfp_enable)
+                    audio_hfp_stop(adev);
+            }
+        }
+
+        // HFP set sampling rate
+        ret = str_parms_get_str(parms, AUDIO_PARAMETER_HFP_SET_SAMPLING_RATE, value, sizeof(value));
+        if (ret >= 0) {
+            rate = atoi(value);
+            if (rate == AUDIO_HFP_RATE_8K || rate == AUDIO_HFP_RATE_16K)
+                audio_hfp_set_sample_rate(rate);
+            else
+               ALOGE("Unsupported rate..");
+        }
+
+        // HFP set volume
+        ret = str_parms_get_str(parms, AUDIO_PARAMETER_HFP_VOLUME, value, sizeof(value));
+        if (ret >= 0) {
+            if (sscanf(value, "%f", &vol) == 1)
+                audio_hfp_set_volume(adev, vol);
+        }
+#endif
+
     pthread_mutex_unlock(&adev->lock);
     str_parms_destroy(parms);
     return status;

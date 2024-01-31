@@ -193,6 +193,13 @@ struct audio_device {
     struct dev_info dev_out[SND_OUT_SOUND_CARD_MAX];
     struct dev_info dev_in[SND_IN_SOUND_CARD_MAX];
 
+    /*for bt hfp*/
+    pthread_t hfp_uplink_thread;
+    pthread_t hfp_downlink_thread;
+    bool hfp_enable;
+    float hfp_volume;
+
+
     bool bt_wb_speech_enabled;
     unsigned int bt_sco_reroute;
 

@@ -33,6 +33,10 @@ commonSrcFiles := \
    voice/effect.c \
    voice/profile.c
 
+ifeq ($(strip $(ENABLE_AUDIO_HAL_HFP_HF)), true)
+   commonSrcFiles += audio_hw_hfp.c
+endif
+
 ifeq ($(strip $(BOARD_USE_AUDIO_EQDRC)),true)
 commonSrcFiles += voice_eq_preprocess.c
 endif
@@ -45,6 +49,9 @@ commonCFlags := -Wno-unused-parameter
 commonCFlags += -DLIBTINYALSA_ENABLE_VNDK_EXT
 ifneq ($(filter box atv, $(strip $(TARGET_BOARD_PLATFORM_PRODUCT))), )
     commonCFlags += -DBOX_HAL
+endif
+ifeq ($(strip $(ENABLE_AUDIO_HAL_HFP_HF)), true)
+    commonCFlags += -DSUPPORT_AUDIO_HAL_HFP_HF
 endif
 ifeq ($(strip $(BOARD_USE_DRM)),true)
     commonCFlags += -DUSE_DRM
