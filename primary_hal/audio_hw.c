@@ -1327,8 +1327,42 @@ static int start_output_stream(struct stream_out *out)
             out->devices[i] == AUDIO_DEVICE_OUT_BUS) {
             audio_devices_t route_device = out->devices[i];
             route_pcm_card_open(adev->dev_out[SND_OUT_SOUND_CARD_SPEAKER].card, getRouteFromDevice(route_device));
-            card = adev->dev_out[SND_OUT_SOUND_CARD_SPEAKER].card;
-            device = adev->dev_out[SND_OUT_SOUND_CARD_SPEAKER].device;
+            if (out->address == NULL) {
+                card = adev->dev_out[SND_OUT_SOUND_CARD_SPEAKER].card;
+                device = adev->dev_out[SND_OUT_SOUND_CARD_SPEAKER].device;
+            } else {
+                if (strcmp(out->address, "bus0_media_out") == 0) {
+                    card = 3;
+                    device = 0;
+                } else if (strcmp(out->address, "bus1_navigation_out") == 0) {
+                     card = 3;
+                     device = 1;
+                } else if (strcmp(out->address, "bus2_voice_command_out") == 0) {
+                     card = 3;
+                     device = 2;
+                } else if (strcmp(out->address, "bus4_call_out") == 0) {
+                     card = 3;
+                     device = 3;
+                } else if (strcmp(out->address, "bus6_notification_out") == 0) {
+                     card = 3;
+                     device = 4;
+                } else if (strcmp(out->address, "bus100_audio_zone_1") == 0) {
+                    card = 3;
+                    device = 5;
+                } else if (strcmp(out->address, "bus200_audio_zone_2") == 0) {
+                    card = 3;
+                    device = 6;
+                } else if (strcmp(out->address, "bus300_audio_zone_3") == 0) {
+                    card = 3;
+                    device = 7;
+                } else {
+                    card = 3;
+                    device = 0;
+                }
+            }
+
+            ALOGD("%s: card = %d, device = 0x%x", __FUNCTION__, card, device);
+
             ret = open_pcm(card, device, (int)SND_OUT_SOUND_CARD_SPEAKER, out);
             if (ret < 0) return ret;
         }
@@ -3448,7 +3482,7 @@ static int adev_open_output_stream(struct audio_hw_device *dev,
                                    audio_output_flags_t flags,
                                    struct audio_config *config,
                                    struct audio_stream_out **stream_out,
-                                   const char *address __unused)
+                                   const char *address)
 {
     struct audio_device *adev = (struct audio_device *)dev;
     struct stream_out *out;
@@ -3457,8 +3491,8 @@ static int adev_open_output_stream(struct audio_hw_device *dev,
     bool isPcm = audio_is_linear_pcm(config->format);
     bool isBitstream = false;
 
-    ALOGD("audio hal adev_open_output_stream devices = 0x%x, flags = %d, samplerate = %d,format = 0x%x",
-          devices, flags, config->sample_rate,config->format);
+    ALOGD("audio hal adev_open_output_stream devices = 0x%x, flags = %d, samplerate = %d, format = 0x%x, address = %s",
+          devices, flags, config->sample_rate,config->format, address);
 
     // only support PCM or IEC61937 format
     if (!audio_has_proportional_frames(config->format)) {
@@ -3624,6 +3658,11 @@ static int adev_open_output_stream(struct audio_hw_device *dev,
         type = OUTPUT_LOW_LATENCY;
     }
 
+    if (address) {
+        out->address = calloc(strlen(address) + 1, sizeof(char));
+        strncpy((char *)out->address, address, strlen(address));
+    }
+
     ALOGD("out->config.rate = %d, out->config.channels = %d out->config.format = %d",
           out->config.rate, out->config.channels, out->config.format);
 
@@ -3685,6 +3724,7 @@ static void adev_close_output_stream(struct audio_hw_device *dev,
     {
         struct stream_out *out = (struct stream_out *)stream;
         device_lock(out->dev);
+        free(out->address);
         list_remove(&out->list_node);
         device_unlock(out->dev);
         destory_hdmi_audio(&out->hdmi_audio);

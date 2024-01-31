@@ -257,6 +257,8 @@ struct stream_out {
     struct listnode list_node;
     audio_devices_t devices[AUDIO_PATCH_PORTS_MAX];
     int num_configs;
+
+    const char *address;
 };
 
 struct stream_in {
