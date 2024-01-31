@@ -7,6 +7,8 @@ AUDIO_FORCE_LEGACY=false
 
 ifeq ($(strip $(AUDIO_FORCE_LEGACY)), true)
     include $(MY_LOCAL_PATH)/legacy_hal/Android.mk
+else ifeq ($(strip $(BOARD_ROCKCHIP_VEHICLE)), true)
+    include $(MY_LOCAL_PATH)/primary_hal/Android.mk
 else
     include $(MY_LOCAL_PATH)/tinyalsa_hal/Android.mk
 endif
