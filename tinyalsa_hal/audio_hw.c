@@ -996,6 +996,51 @@ static void read_out_sound_card(struct stream_out *out)
     return ;
 }
 
+
+/*
+ * check whether hdmi/dp sound card registered or not
+ */
+static bool check_out_card_registered(struct dev_proc_info *info)
+{
+    bool ret = false;
+    int card = 0;
+    char str[32];
+    char id[20];
+    size_t len;
+    FILE* file = NULL;
+    struct dev_info devInfo = {
+        .id = NULL,
+        .card = (int)SND_OUT_SOUND_CARD_UNKNOWN,
+        .device = 0,
+        .score = 90,
+    };
+
+    for (card = 0; card < SNDRV_CARDS; card++) {
+        sprintf(str, "proc/asound/card%d/id", card);
+        if (access(str, 0)) {
+            continue;
+        }
+        file = fopen(str, "r");
+        if (!file) {
+            ALOGD("Could reading %s property", str);
+            continue;
+        }
+        len = fread(id, sizeof(char), sizeof(id)/sizeof(char), file);
+        fclose(file);
+        if (len == 0 || len > sizeof(id)/sizeof(char))
+            continue;
+        if (id[len - 1] == '\n') {
+            len--;
+            id[len] = '\0';
+        }
+        ALOGD("card%d id:%s", card, id);
+        ret = get_specified_out_dev(&devInfo, card, id, info);
+        if (ret)
+            break;
+    }
+    return ret;
+}
+
 /*
  * get sound card infor by parser node: /proc/asound/cards
  * the sound card number is not always the same value
@@ -3956,6 +4001,38 @@ static char * adev_get_parameters(const struct audio_hw_device *dev,
     if (str_parms_has_key(parms, "ec_supported")) {
         str_parms_destroy(parms);
         parms = str_parms_create_str("ec_supported=yes");
+        str = str_parms_to_str(parms);
+    } else if (str_parms_has_key(parms, "hdmi0_registered")) {
+        str_parms_destroy(parms);
+        if (check_out_card_registered(HDMI_OUT_NAME)) {
+            parms = str_parms_create_str("hdmi0_registered=1");
+        } else {
+            parms = str_parms_create_str("hdmi0_registered=0");
+        }
+        str = str_parms_to_str(parms);
+    } else if (str_parms_has_key(parms, "hdmi1_registered")) {
+        str_parms_destroy(parms);
+        if (check_out_card_registered(HDMI_1_OUT_NAME)) {
+            parms = str_parms_create_str("hdmi1_registered=1");
+        } else {
+            parms = str_parms_create_str("hdmi1_registered=0");
+        }
+        str = str_parms_to_str(parms);
+    } else if (str_parms_has_key(parms, "dp0_registered")) {
+        str_parms_destroy(parms);
+        if (check_out_card_registered(SPDIF_OUT_NAME)) {
+            parms = str_parms_create_str("dp0_registered=1");
+        } else {
+            parms = str_parms_create_str("dp0_registered=0");
+        }
+        str = str_parms_to_str(parms);
+    } else if (str_parms_has_key(parms, "dp1_registered")) {
+        str_parms_destroy(parms);
+        if (check_out_card_registered(SPDIF_1_OUT_NAME)) {
+            parms = str_parms_create_str("dp1_registered=1");
+        } else {
+            parms = str_parms_create_str("dp1_registered=0");
+        }
         str = str_parms_to_str(parms);
     } else if (get_support_bitstream_formats(parms,reply) == 0) {
         str = str_parms_to_str(reply);
