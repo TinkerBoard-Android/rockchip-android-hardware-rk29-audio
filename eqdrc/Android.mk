@@ -1,0 +1,50 @@
+LOCAL_PATH:= $(call my-dir)
+
+include $(CLEAR_VARS)
+LOCAL_MODULE := librkeqdrc
+LOCAL_VENDOR_MODULE := true
+LOCAL_MODULE_RELATIVE_PATH := soundfx
+LOCAL_SRC_FILES := \
+    algo.c \
+    eqdrc.c \
+    profile.c
+LOCAL_CFLAGS := -Wall -Werror -Wextra -Wno-unused-parameter
+LOCAL_SHARED_LIBRARIES := libaudioutils liblog librkaudio_effect_eqdrc libutils
+LOCAL_HEADER_LIBRARIES := librkeqdrc_headers libaudioeffects libaudioutils_headers \
+                          libhardware_headers
+LOCAL_REQUIRED_MODULES := rkaudio_effect_eqdrc_48000hz_2ch.bin \
+                          rkaudio_effect_eqdrc_44100hz_2ch.bin
+include $(BUILD_SHARED_LIBRARY)
+
+include $(CLEAR_VARS)
+LOCAL_MODULE := librkeqdrc_headers
+LOCAL_EXPORT_C_INCLUDE_DIRS := $(LOCAL_PATH)/libs/include
+LOCAL_VENDOR_MODULE := true
+include $(BUILD_HEADER_LIBRARY)
+
+include $(CLEAR_VARS)
+LOCAL_MODULE := librkaudio_effect_eqdrc
+LOCAL_VENDOR_MODULE := true
+LOCAL_MODULE_CLASS := SHARED_LIBRARIES
+LOCAL_MODULE_SUFFIX := .so
+LOCAL_SRC_FILES_arm := libs/arm32/librkaudio_effect_eqdrc.so
+LOCAL_SRC_FILES_arm64 := libs/arm64/librkaudio_effect_eqdrc.so
+LOCAL_MULTILIB := both
+LOCAL_SHARED_LIBRARIES := libc libstdc++ liblog
+include $(BUILD_PREBUILT)
+
+include $(CLEAR_VARS)
+LOCAL_MODULE := rkaudio_effect_eqdrc_48000hz_2ch.bin
+LOCAL_VENDOR_MODULE := true
+LOCAL_MODULE_CLASS := ETC
+LOCAL_MODULE_PATH := $(TARGET_OUT_VENDOR_ETC)
+LOCAL_SRC_FILES := configs/rkaudio_effect_eqdrc_48000hz_2ch.bin
+include $(BUILD_PREBUILT)
+
+include $(CLEAR_VARS)
+LOCAL_MODULE := rkaudio_effect_eqdrc_44100hz_2ch.bin
+LOCAL_VENDOR_MODULE := true
+LOCAL_MODULE_CLASS := ETC
+LOCAL_MODULE_PATH := $(TARGET_OUT_VENDOR_ETC)
+LOCAL_SRC_FILES := configs/rkaudio_effect_eqdrc_44100hz_2ch.bin
+include $(BUILD_PREBUILT)
