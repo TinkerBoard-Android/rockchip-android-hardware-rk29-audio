@@ -617,6 +617,7 @@ struct dev_proc_info SPEAKER_OUT_NAME[] = /* add codes& dai name here*/
     {"rockchiprt5640c", "rt5640-aif1",},
     {"rockchiprt5670c", NULL,},
     {"rockchiprt5672c", NULL,},
+    {"rockchipaw882xx", NULL,},
     {"rk3528acodec",    NULL},
     {NULL, NULL}, /* Note! Must end with NULL, else will cause crash */
 };
@@ -681,6 +682,7 @@ struct dev_proc_info MIC_IN_NAME[] =
     {"rockchiprt5640c", NULL,},
     {"rockchiprt5670c", NULL,},
     {"rockchiprt5672c", NULL,},
+    {"rockchippdmmica", NULL},
     {NULL, NULL}, /* Note! Must end with NULL, else will cause crash */
 };
 
