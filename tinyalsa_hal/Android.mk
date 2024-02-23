@@ -26,6 +26,7 @@ commonSrcFiles := \
    voice_preprocess.c \
    audio_hw_hdmi.c \
    denoise/rkdenoise.c \
+   effects.c \
    voice/device.c \
    voice/stream.c \
    voice/session.c \

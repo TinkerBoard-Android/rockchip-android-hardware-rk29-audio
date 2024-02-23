@@ -1488,6 +1488,13 @@ static int get_next_buffer(struct resampler_buffer_provider *buffer_provider,
             rkdenoise_process(in->mDenioseState, (void*)in->buffer, size, (void*)in->buffer);
         }
 #endif
+        /*
+         * NOTE: We assume the input and output buffer can be overlapped
+         * in all effects, and the frame count is assinged to the period size
+         * before the resampler.
+         */
+        audio_effect_process(&in->effects, (void *)in->buffer, (void *)in->buffer,
+                             in->config->period_size);
         //fwrite(in->buffer,pcm_frames_to_bytes(in->pcm,pcm_get_buffer_size(in->pcm)),1,in_debug);
         in->frames_in = in->config->period_size;
 
@@ -1618,6 +1625,30 @@ int create_resampler_helper(struct stream_in *in, uint32_t in_rate)
     return ret;
 }
 
+static void config_input_effects(struct stream_in *in)
+{
+    effect_config_t config;
+    int count = audio_effect_count(&in->effects);
+    uint16_t mask = (EFFECT_CONFIG_SMP_RATE | EFFECT_CONFIG_CHANNELS | EFFECT_CONFIG_FORMAT |
+                     EFFECT_CONFIG_ACC_MODE);
+
+    config.inputCfg.samplingRate = in->config->rate;
+    config.inputCfg.channels = in->config->channels;
+    config.inputCfg.format = AUDIO_FORMAT_PCM_16_BIT;
+    config.inputCfg.accessMode = EFFECT_BUFFER_ACCESS_READ;
+    config.inputCfg.mask = mask;
+
+    config.outputCfg.samplingRate = in->config->rate;
+    config.outputCfg.channels = in->config->channels;
+    config.outputCfg.format = AUDIO_FORMAT_PCM_16_BIT;
+    config.outputCfg.accessMode = count > 1 ?
+                                  EFFECT_BUFFER_ACCESS_ACCUMULATE :
+                                  EFFECT_BUFFER_ACCESS_WRITE;
+    config.outputCfg.mask = mask;
+
+    audio_effect_set_config(&in->effects, &config);
+}
+
 /**
  * @brief start_input_stream
  * must be called with input stream and hw device mutexes locked
@@ -1737,6 +1768,30 @@ static int start_input_stream(struct stream_in *in)
     in->ramp_frames = (CAPTURE_START_RAMP_MS * in->requested_rate) / 1000;
     in->ramp_step = (uint16_t)(USHRT_MAX / in->ramp_frames);
     in->ramp_vol = 0;;
+
+    /* NOTE: The following diagram shows the input stream process procedure.
+     *
+     *  Audioflinger             HAL
+     * +------------+           +------------+
+     * |            |           |            |
+     * | Input      | [yhz,ych] | resampler  | [xhz,xch]
+     * | Thread     *<==========* (optional) *<========== PCM
+     * |            |           |            |
+     * +------------+           +------------+
+     *
+     * The audioflinger set the sampling rate and number of channels to all effects
+     * (yhz, ych) before creating an input stream.
+     *
+     * Because we fixed the sampling rate to 48000/44100 Hz, and the frame count
+     * to 5/10/16 ms, and some rockchip audio effect algorithms specify a fixed
+     * frame count for a sampling rate, i.e. AEC BF processing prefers 10/16ms,
+     * so we need to process all effects in get_next_buffer() in the case of
+     * resampling or non-resampling routine.
+     *
+     * And we need to set the sampling rate and number of channels before
+     * resampling, i.e. Set sampling rate to xhz, number of channels to xch.
+     */
+    config_input_effects(in);
 
     in_dump((const struct audio_stream *)in, 0);
 
@@ -2739,6 +2794,16 @@ false_alarm:
             if(out->device == AUDIO_DEVICE_OUT_AUX_DIGITAL) {
                 out_multi_pcm_process(out, buffer, bytes);
             }
+        } else {
+            /*
+             * NOTE: We have not supported effects for bitstream and multi-channel
+             * (more than 2 channels) stream of HDMI/SPDIF.
+             *
+             * We assume the input and output buffer can be overlapped
+             * in all effects, and the frame count is assinged in get_buffer_size().
+             */
+            audio_effect_process(&out->effects, (void *)buffer, (void *)buffer,
+                                 out->config.period_size);
         }
 
         out_mute_data(out,(void*)buffer,bytes);
@@ -2857,6 +2922,14 @@ static int out_get_render_position(const struct audio_stream_out *stream,
  */
 static int out_add_audio_effect(const struct audio_stream *stream, effect_handle_t effect)
 {
+    struct stream_out *out = (struct stream_out *)stream;
+
+    ALOGD("%s: effect %p", __func__, effect);
+
+    pthread_mutex_lock(&out->lock);
+    audio_effect_add(&out->effects, effect);
+    pthread_mutex_unlock(&out->lock);
+
     return 0;
 }
 
@@ -2870,6 +2943,14 @@ static int out_add_audio_effect(const struct audio_stream *stream, effect_handle
  */
 static int out_remove_audio_effect(const struct audio_stream *stream, effect_handle_t effect)
 {
+    struct stream_out *out = (struct stream_out *)stream;
+
+    ALOGD("%s: effect %p", __func__, effect);
+
+    pthread_mutex_lock(&out->lock);
+    audio_effect_remove(&out->effects, effect);
+    pthread_mutex_unlock(&out->lock);
+
     return 0;
 }
 
@@ -3352,16 +3433,12 @@ static int in_add_audio_effect(const struct audio_stream *stream,
                                effect_handle_t effect)
 {
     struct stream_in *in = (struct stream_in *)stream;
-    effect_descriptor_t descr;
-    if ((*effect)->get_descriptor(effect, &descr) == 0) {
 
-        pthread_mutex_lock(&in->lock);
-        pthread_mutex_lock(&in->dev->lock);
+    ALOGD("%s: effect %p", __func__, effect);
 
-
-        pthread_mutex_unlock(&in->dev->lock);
-        pthread_mutex_unlock(&in->lock);
-    }
+    pthread_mutex_lock(&in->lock);
+    audio_effect_add(&in->effects, effect);
+    pthread_mutex_unlock(&in->lock);
 
     return 0;
 }
@@ -3378,16 +3455,12 @@ static int in_remove_audio_effect(const struct audio_stream *stream,
                                   effect_handle_t effect)
 {
     struct stream_in *in = (struct stream_in *)stream;
-    effect_descriptor_t descr;
-    if ((*effect)->get_descriptor(effect, &descr) == 0) {
 
-        pthread_mutex_lock(&in->lock);
-        pthread_mutex_lock(&in->dev->lock);
+    ALOGD("%s: effect %p", __func__, effect);
 
-
-        pthread_mutex_unlock(&in->dev->lock);
-        pthread_mutex_unlock(&in->lock);
-    }
+    pthread_mutex_lock(&in->lock);
+    audio_effect_remove(&in->effects, effect);
+    pthread_mutex_unlock(&in->lock);
 
     return 0;
 }
@@ -3763,6 +3836,7 @@ static int adev_open_output_stream(struct audio_hw_device *dev,
     adev->outputs[type] = out;
     pthread_mutex_unlock(&adev->lock_outputs);
     adev_add_stream_to_list(out->dev, &out->dev->output_stream_list, &out->list_node);
+    list_init(&out->effects);
     *stream_out = &out->stream;
 
     return 0;
@@ -4239,6 +4313,7 @@ static int adev_open_input_stream(struct audio_hw_device *dev,
 
 out:
     adev_add_stream_to_list(in->dev, &in->dev->input_stream_list, &in->list_node);
+    list_init(&in->effects);
     *stream_in = &in->stream;
     return 0;
 err_resampler:
