@@ -9,6 +9,10 @@ LOCAL_SRC_FILES := \
     eqdrc.c \
     profile.c
 LOCAL_CFLAGS := -Wall -Werror -Wextra -Wno-unused-parameter
+ifneq (,$(filter $(TARGET_BUILD_VARIANT),eng userdebug))
+    LOCAL_SRC_FILES += tuner.c
+    LOCAL_CFLAGS += -DEQDRC_TUNER_ENABLED
+endif
 LOCAL_SHARED_LIBRARIES := libaudioutils liblog librkaudio_effect_eqdrc libutils
 LOCAL_HEADER_LIBRARIES := librkeqdrc_headers libaudioeffects libaudioutils_headers \
                           libhardware_headers

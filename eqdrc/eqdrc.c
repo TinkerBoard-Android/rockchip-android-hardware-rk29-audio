@@ -24,6 +24,9 @@
 #include <hardware/audio_effect.h>
 #include "algo.h"
 #include "profile.h"
+#ifdef EQDRC_TUNER_ENABLED
+#include "tuner.h"
+#endif
 
 #define EQDRC_PARAM_CURRENT_PRESET      0
 #define EQDRC_PARAM_GET_NUM_OF_PRESETS  1
@@ -409,6 +412,18 @@ static int eqdrc_fx_process(effect_handle_t self, audio_buffer_t *input, audio_b
                 ALOGD("%s: failed to init algo", __func__);
         }
 
+#ifdef EQDRC_TUNER_ENABLED
+        if (tuner_synced()) {
+            if (tuner_sync_profile(&eqdrc->profile, eqdrc->sampling_rate, eqdrc->out_channel_count)) {
+                /* Make sure the PC tuner has pushed the profile to the right path. */
+                ALOGD("%s: failed to sync profile from tuner", __func__);
+            } else {
+                algo_set_params(&eqdrc->algo, &eqdrc->profile);
+                ALOGD("%s: reload profile from tuner", __func__);
+            }
+        }
+#endif
+
         algo_process(&eqdrc->algo, input, output);
     }
 
@@ -548,6 +563,13 @@ static int32_t eqdrc_get_descriptor(const effect_uuid_t *uuid, effect_descriptor
     ALOGV("%s: got fx", __func__);
 
     memcpy(descriptor, &eqdrc_descriptor, sizeof(effect_descriptor_t));
+
+#ifdef EQDRC_TUNER_ENABLED
+    if (!tuner_initialized())
+        if (tuner_init())
+            ALOGE("failed to initialize tuner");
+#endif
+
     return 0;
 }
 
