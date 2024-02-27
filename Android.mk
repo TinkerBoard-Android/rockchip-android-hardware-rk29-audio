@@ -11,5 +11,6 @@ else ifeq ($(strip $(BOARD_ROCKCHIP_VEHICLE)), true)
     include $(MY_LOCAL_PATH)/primary_hal/Android.mk
 else
     include $(MY_LOCAL_PATH)/tinyalsa_hal/Android.mk
+    include $(MY_LOCAL_PATH)/eqdrc/Android.mk
 endif
 
