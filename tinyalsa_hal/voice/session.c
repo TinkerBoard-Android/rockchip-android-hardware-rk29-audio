@@ -101,24 +101,6 @@ static int voice_prepare_buffer(struct voice_session *session)
     return 0;
 }
 
-static int voice_prepare_processor(struct voice_session *session)
-{
-    const struct voice_stream *stream = session->stream;
-    int ret = 0;
-
-    if ((stream->quirks & VOICE_STREAM_OUTGOING) &&
-        (stream->source->quirks & VOICE_DEVICE_CHANNEL_HAS_REFERENCE)) {
-        ret = voice_effect_init(&session->effect, stream->source->config->rate,
-                                stream->source->config->channels,
-                                stream->source->config->period_size,
-                                pcm_format_to_bits(stream->source->config->format));
-        if (ret)
-            ALOGE("%s: failed to initialize effect", __FUNCTION__);
-    }
-
-    return ret;
-}
-
 static void voice_dump_data(struct voice_session *session, const void *buffer, size_t bytes,
                             bool is_sink)
 {
@@ -159,111 +141,101 @@ static void voice_dump_data(struct voice_session *session, const void *buffer, s
     }
 }
 
-static void voice_apply_volume(struct voice_session *session, int16_t *buffer, size_t size)
+static int voice_session_apply_volume(struct voice_session *session, int16_t *buffer, size_t size)
 {
-    int i;
+    const struct voice_stream *stream = session->stream;
+    /* NOTE: Each sample is 2 bytes in S16 */
+    size_t samples = size / 2;
     int32_t tmp;
+    int i;
 
-    for (i = 0; i < size; ++i) {
-        tmp = buffer[i] * session->volume;
-        if (tmp > 0x7fff) {
-            buffer[i] = 0x7fff;
-        } else if (tmp < -0x8000) {
-            buffer[i] = -0x8000;
-        } else {
-            buffer[i] = tmp;
+    if (stream->quirks & VOICE_STREAM_OUTGOING) {
+        if (session->mute)
+            memset(buffer, 0, size);
+    } else if (stream->quirks & VOICE_STREAM_INCOMING) {
+        for (i = 0; i < samples; ++i) {
+            tmp = buffer[i] * session->volume;
+            if (tmp > 0x7fff) {
+                buffer[i] = 0x7fff;
+            } else if (tmp < -0x8000) {
+                buffer[i] = -0x8000;
+            } else {
+                buffer[i] = tmp;
+            }
         }
     }
+
+    return 0;
 }
 
-static int voice_apply_effects(struct voice_session *session)
+static int voice_session_read(struct voice_session *session, int16_t *buffer, size_t size)
 {
-    struct resampler_itfe *resampler = session->resampler;
-    const struct voice_stream *stream = session->stream;
-    int16_t *final;
-    size_t frames_in;
-    size_t frames_out;
-    size_t samples;
-    size_t copy;
     int ret;
 
-    /* NOTE: If the recording is mono, we need to turn it to stereo */
-    if (stream->source->config->channels == 2) {
-        samples = session->in_buffer_size / 2;
-        if (stream->quirks & VOICE_STREAM_CHANNEL_MONO_RIGHT)
-            channel_fixed(session->in_buffer, samples, CHR_VALID);
+    ret = pcm_read(session->pcm_rx, buffer, size);
+    if (ret)
+        return ret;
 
-        if (stream->quirks & VOICE_STREAM_CHANNEL_MONO_LEFT)
-            channel_fixed(session->in_buffer, samples, CHL_VALID);
-    }
+    voice_dump_data(session, buffer, size, false);
 
-    frames_in = stream->source->config->period_size;
-    frames_out = stream->sink->config->period_size;
+    return 0;
+}
 
-    final = session->in_buffer;
-    /*
-     * NOTE: If the stream is outgoing and the recording has reference channel,
-     * we should apply AEC with rockchip audio preprocess to remove echoes.
-     */
-    if ((stream->quirks & VOICE_STREAM_OUTGOING) &&
-        (stream->source->quirks & VOICE_DEVICE_CHANNEL_HAS_REFERENCE)) {
-        ret = voice_effect_process(&session->effect, session->in_buffer, frames_in);
-        if (ret) {
-            ALOGE("%s: failed to process with effect", __FUNCTION__);
-            return 0;
-        }
+static int voice_session_write(struct voice_session *session, int16_t *buffer, size_t size)
+{
+    int ret;
 
-        final = session->effect.stereo_buffer;
-    }
+    voice_dump_data(session, buffer, size, true);
 
-    if (resampler) {
-        resampler->resample_from_input(resampler, final, &frames_in, session->out_buffer,
-                                       &frames_out);
-        copy = pcm_frames_to_bytes(session->pcm_tx, frames_out);
-    } else {
-        copy = pcm_frames_to_bytes(session->pcm_tx,
-                                   frames_in > frames_out ? frames_out : frames_in);
-        memcpy(session->out_buffer, final, copy);
-    }
+    ret = pcm_write(session->pcm_tx, buffer, size);
+    if (ret)
+        return ret;
 
-    return copy;
+    return 0;
 }
 
 static void *voice_session_thread(void *args)
 {
     struct voice_session *session = (struct voice_session *)args;
-    const struct voice_stream *stream;
-    size_t copy;
+    const struct voice_stream *stream = session->stream;
+    size_t size;
+    size_t frames_in;
+    size_t frames_out;
     int ret;
 
     session->thread_running = 1;
 
     while (session->thread_running) {
-        stream = session->stream;
-
-        ret = pcm_read(session->pcm_rx, session->in_buffer, session->in_buffer_size);
+        /* Read the input buffer from the source. */
+        ret = voice_session_read(session, session->in_buffer, session->in_buffer_size);
         if (ret) {
             ALOGE("%s: failed to read %d", __FUNCTION__, ret);
             continue;
         }
 
-        voice_dump_data(session, session->in_buffer, session->in_buffer_size, false);
+        /* Apply the volume control. */
+        ret = voice_session_apply_volume(session, session->in_buffer, session->in_buffer_size);
+        if (ret) {
+            ALOGE("%s: failed to apply volume %d", __FUNCTION__, ret);
+            continue;
+        }
 
-        if (!session->mute)
-            voice_apply_volume(session, session->in_buffer, session->in_buffer_size / 2);
-        else
-            memset(session->in_buffer, 0, session->in_buffer_size);
+        /* Process the output buffer. */
+        frames_in = stream->source->config->period_size;
+        frames_out = stream->sink->config->period_size;
+        ret = voice_effect_process(&session->effect, session->out_buffer, session->in_buffer,
+                                   &frames_out, &frames_in);
+        if (ret) {
+            ALOGE("%s: failed to process %d", __FUNCTION__, ret);
+            continue;
+        }
 
-        copy = voice_apply_effects(session);
-
-        if (copy) {
-            voice_dump_data(session, session->out_buffer, copy, true);
-
-            ret = pcm_write(session->pcm_tx, session->out_buffer, copy);
-            if (ret) {
-                ALOGE("%s: failed to write %d", __FUNCTION__, ret);
-                continue;
-            }
+        /* Write the output buffer to the sink. */
+        size = pcm_frames_to_bytes(session->pcm_tx, frames_out);
+        ret = voice_session_write(session, session->out_buffer, size);
+        if (ret) {
+            /* It should never happend. */
+            ALOGE("%s: failed to write %d", __FUNCTION__, ret);
         }
     }
 
@@ -378,30 +350,13 @@ int voice_prepare_session(struct audio_device *adev)
         if (ret)
             return ret;
 
-        /* NOTE: Create resampler */
-        if ((session->pcm_tx && session->pcm_rx) &&
-            (stream->sink->config->rate != stream->source->config->rate) &&
-            (!session->resampler)) {
-            ALOGD("%s: create resampler", __FUNCTION__);
-            ret = create_resampler(stream->source->config->rate,
-                                   stream->sink->config->rate,
-                                   stream->sink->config->channels,
-                                   RESAMPLER_QUALITY_DEFAULT,
-                                   NULL,
-                                   &session->resampler);
-            if (ret < 0) {
-                ALOGE("%s: failed to create resampler", __FUNCTION__);
-                return ret;
-            }
-        }
-
         /* NOTE: Allocate buffer and prepare dump configurations */
         if (session->pcm_tx && session->pcm_rx) {
             ret = voice_prepare_buffer(session);
             if (ret)
                 return ret;
 
-            ret = voice_prepare_processor(session);
+            ret = voice_effect_init(&session->effect, stream);
             if (ret)
                 return ret;
 
@@ -523,11 +478,6 @@ void voice_release_session(struct audio_device *adev)
             free(session->out_buffer);
             session->out_buffer = NULL;
             session->out_buffer_size = 0;
-        }
-
-        if (session->resampler) {
-            release_resampler(session->resampler);
-            session->resampler = NULL;
         }
 
         if (session->dumps[VOICE_STREAM_SINK].file) {

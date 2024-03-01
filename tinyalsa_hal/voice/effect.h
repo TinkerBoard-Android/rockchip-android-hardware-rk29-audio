@@ -25,6 +25,8 @@
 #ifndef VOICE_EFFECT_H
 #define VOICE_EFFECT_H
 
+#include <audio_utils/resampler.h>
+
 /**
  * struct voice_effect - voice effect structure.
  * @channels: total channels of input buffer to process.
@@ -32,14 +34,18 @@
  * @stereo_buffer: the stereo buffer.
  */
 struct voice_effect {
-    unsigned int channels;
-    int16_t *mono_buffer;
-    int16_t *stereo_buffer;
+    unsigned int in_channels;
+    unsigned int out_channels;
+    int16_t *algo_buffer;
+    int16_t *convert_buffer;
+    void *algo;
+    void (*convert)(int16_t *dst, const int16_t *src, size_t frames);
+    struct resampler_itfe *resampler;
 };
 
-int voice_effect_init(struct voice_effect *effect, unsigned int rate,
-                      unsigned int channels, unsigned int frames, unsigned int bits);
-int voice_effect_process(struct voice_effect *effect, void *src, size_t frames);
+int voice_effect_init(struct voice_effect *effect, const struct voice_stream *stream);
+int voice_effect_process(struct voice_effect *effect, int16_t *dst, int16_t *src,
+                         size_t *frames_out, size_t *frames_in);
 void voice_effect_release(struct voice_effect *effect);
 
 #endif
