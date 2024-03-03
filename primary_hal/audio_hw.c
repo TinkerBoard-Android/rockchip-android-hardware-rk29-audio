@@ -71,6 +71,7 @@
 #include <unistd.h>
 #include <fcntl.h>
 #include <ctype.h>
+#include <math.h>
 #define SNDRV_CARDS 8
 #define SNDRV_DEVICES 8
 
@@ -1381,9 +1382,7 @@ static int start_output_stream(struct stream_out *out)
                     device = 0;
                 }
             }
-
             ALOGD("%s: card = %d, device = 0x%x, addr: %s", __FUNCTION__, card, device, out->address);
-
             ret = open_pcm(card, device, (int)SND_OUT_SOUND_CARD_SPEAKER, out);
             if (ret < 0) return ret;
         }
@@ -2607,6 +2606,49 @@ static void out_multi_pcm_process(struct stream_out *out, const void *buffer, si
     }
 }
 
+// Applies gain naively, assumes AUDIO_FORMAT_PCM_16_BIT and stereo output
+static void platform_software_set_volume(struct audio_stream_out *stream, const struct audio_port_config *config)
+{
+    struct stream_out *out = (struct stream_out *)stream;
+    int minDb = out->gain_stage.min_value / 100;
+    int maxDb = out->gain_stage.max_value / 100;
+    int gainIndex = (config->gain.values[0] - out->gain_stage.min_value) /
+                        out->gain_stage.step_value;
+    int totalSteps = (out->gain_stage.max_value - out->gain_stage.min_value) /
+                         out->gain_stage.step_value;
+    // curve: 10^((minDb + (maxDb - minDb) * gainIndex / totalSteps) / 20)
+    // 2x10, where 10 comes from the log 10 conversion from power ratios,
+    // which are the square (2) of amplitude
+    out->amplitude_ratio = pow(10,
+                                (minDb + (maxDb - minDb) *
+                                (gainIndex / (float)totalSteps)) / 20);
+
+    if (gainIndex == 0) {
+        out->amplitude_ratio = 0;
+    }
+    ALOGD("platform_software_set_volume amplitude ratio :%f", out->amplitude_ratio);
+}
+
+
+// Applies gain naively, assumes AUDIO_FORMAT_PCM_16_BIT and stereo output
+static void platform_software_apply_gain(struct audio_stream_out *stream, void *buffer, size_t bytes)
+{
+    struct stream_out *out = (struct stream_out *)stream;
+    int16_t *int16_buffer = (int16_t *)buffer;
+    size_t int16_size = bytes / sizeof(int16_t);
+
+    for (int i = 0; i < int16_size; i++) {
+        float multiplied = int16_buffer[i] * out->amplitude_ratio;
+        if (multiplied > INT16_MAX) {
+            int16_buffer[i] = INT16_MAX;
+        } else if (multiplied < INT16_MIN) {
+            int16_buffer[i] = INT16_MIN;
+        } else {
+            int16_buffer[i] = (int16_t)multiplied;
+        }
+    }
+}
+
 /**
  * @brief out_write
  *
@@ -2739,6 +2781,9 @@ false_alarm:
                         ((i == SND_OUT_SOUND_CARD_SPDIF) && (adev->owner[SOUND_CARD_SPDIF] != (int*)out) && (adev->owner[SOUND_CARD_SPDIF] != NULL))){
                         continue;
                     }
+                    #ifndef SUPPORT_AUDIO_ADSP
+                        platform_software_apply_gain(out, (void *)buffer, bytes);
+                    #endif
                     ret = pcm_write(out->pcm[i], (void *)buffer, bytes);
                     if (ret != 0) {
                         ALOGD("%s:%d pcm_write error, errno = %d, %s",
@@ -3691,6 +3736,8 @@ static int adev_open_output_stream(struct audio_hw_device *dev,
             .max_value = 600,
             .step_value = 100,
         };
+        out->amplitude_ratio = 1.0;
+        ALOGD("%s Routing %s", __func__, out->address);
     }
 
     ALOGD("out->config.rate = %d, out->config.channels = %d out->config.format = %d",
@@ -4303,6 +4350,7 @@ static int adev_close(hw_device_t *device)
 
     //audio_route_free(adev->ar);
     route_uninit();
+
 #ifdef SUPPORT_AUDIO_ADSP
     platform_adsp_free(adev);
 #endif
@@ -4512,8 +4560,11 @@ static int adev_set_audio_port_config(struct audio_hw_device *dev,
         pthread_mutex_lock(&out->lock);
         int gainIndex = (config->gain.values[0] - out->gain_stage.min_value) /
                         out->gain_stage.step_value;
+
 #ifdef SUPPORT_AUDIO_ADSP
         platform_adsp_set_volume(adev, bus_address, gainIndex);
+#else
+        platform_software_set_volume(out, config);
 #endif
         pthread_mutex_unlock(&out->lock);
         ALOGD("%s: set audio index: %d on %s", __func__, gainIndex, bus_address);
@@ -4628,6 +4679,7 @@ static int adev_open(const hw_module_t* module, const char* name,
 #ifdef SUPPORT_AUDIO_ADSP
     platform_adsp_init(adev);
 #endif
+
 
     adev->bt_wb_speech_enabled = false;
     adev->bt_sco_reroute = 0;

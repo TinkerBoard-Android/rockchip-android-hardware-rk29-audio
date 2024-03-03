@@ -270,6 +270,7 @@ struct stream_out {
 
     const char *address;
     struct audio_gain gain_stage;
+    float amplitude_ratio;
 };
 
 struct stream_in {
