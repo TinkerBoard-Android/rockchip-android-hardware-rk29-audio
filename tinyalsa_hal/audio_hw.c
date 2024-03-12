@@ -3533,7 +3533,7 @@ static int adev_get_microphones(const struct audio_hw_device *dev,
         actual_mic_count++;
     }while(++card_no);
 
-    mic_array->device = -2147483644;
+    mic_array->device = AUDIO_DEVICE_IN_BUILTIN_MIC;
     strcpy(mic_array->address,address);
 
     ALOGD("%s,get capture mic actual_mic_count =%zu", __func__, actual_mic_count);
