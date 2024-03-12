@@ -65,6 +65,7 @@
 #ifdef SUPPORT_AUDIO_HAL_HFP_HF
 #include "audio_hw_hfp.h"
 #endif
+#include "adsp_config/platform_adsp.h"
 
 #include <inttypes.h>
 #include <unistd.h>
@@ -341,6 +342,23 @@ FILE *in_debug;
 
 int in_dump(const struct audio_stream *stream, int fd);
 int out_dump(const struct audio_stream *stream, int fd);
+
+static bool str_eq(void *key_a, void *key_b)
+{
+    return !strcmp((const char *)key_a, (const char *)key_b);
+}
+
+static int str_hash_fn(void *str)
+{
+    uint32_t hash = 5381;
+    char *p;
+
+    for (p = str; p && *p; p++) {
+        hash = ((hash << 10) + hash) + *p;
+    }
+
+    return (int)hash;
+}
 
 /**
  * @brief get_output_device_id
@@ -1364,7 +1382,7 @@ static int start_output_stream(struct stream_out *out)
                 }
             }
 
-            ALOGD("%s: card = %d, device = 0x%x", __FUNCTION__, card, device);
+            ALOGD("%s: card = %d, device = 0x%x, addr: %s", __FUNCTION__, card, device, out->address);
 
             ret = open_pcm(card, device, (int)SND_OUT_SOUND_CARD_SPEAKER, out);
             if (ret < 0) return ret;
@@ -3664,6 +3682,15 @@ static int adev_open_output_stream(struct audio_hw_device *dev,
     if (address) {
         out->address = calloc(strlen(address) + 1, sizeof(char));
         strncpy((char *)out->address, address, strlen(address));
+
+        hashmapPut(adev->out_bus_stream_map, (void *)out->address, out);
+
+        /* TODO: read struct audio_gain from audio_policy_configuration */
+        out->gain_stage = (struct audio_gain) {
+            .min_value = -3200,
+            .max_value = 600,
+            .step_value = 100,
+        };
     }
 
     ALOGD("out->config.rate = %d, out->config.channels = %d out->config.format = %d",
@@ -3727,7 +3754,10 @@ static void adev_close_output_stream(struct audio_hw_device *dev,
     {
         struct stream_out *out = (struct stream_out *)stream;
         device_lock(out->dev);
-        free(out->address);
+        if (out->address) {
+            hashmapRemove(adev->out_bus_stream_map, (void *)out->address);
+            free((void *)out->address);
+        }
         list_remove(&out->list_node);
         device_unlock(out->dev);
         destory_hdmi_audio(&out->hdmi_audio);
@@ -4272,10 +4302,10 @@ static int adev_close(hw_device_t *device)
     struct audio_device *adev = (struct audio_device *)device;
 
     //audio_route_free(adev->ar);
-
-
     route_uninit();
-
+#ifdef SUPPORT_AUDIO_ADSP
+    platform_adsp_free(adev);
+#endif
     free(device);
     return 0;
 }
@@ -4472,7 +4502,27 @@ static int adev_get_audio_port(struct audio_hw_device *dev,
 static int adev_set_audio_port_config(struct audio_hw_device *dev,
                         const struct audio_port_config *config)
 {
-    return -EINVAL;
+    int ret = 0;
+    struct audio_device *adev = (struct audio_device *)dev;
+    const char *bus_address = config->ext.device.address;
+    struct stream_out *out = hashmapGet(adev->out_bus_stream_map, (void *)bus_address);
+
+    ALOGE("%s() %d", __func__, __LINE__);
+    if (out) {
+        pthread_mutex_lock(&out->lock);
+        int gainIndex = (config->gain.values[0] - out->gain_stage.min_value) /
+                        out->gain_stage.step_value;
+#ifdef SUPPORT_AUDIO_ADSP
+        platform_adsp_set_volume(adev, bus_address, gainIndex);
+#endif
+        pthread_mutex_unlock(&out->lock);
+        ALOGD("%s: set audio index: %d on %s", __func__, gainIndex, bus_address);
+    } else {
+        ALOGE("%s: can not find output stream by bus_address:%s", __func__, bus_address);
+        ret = -EINVAL;
+    }
+
+    return ret;
 }
 
 static void adev_open_init(struct audio_device *adev)
@@ -4562,6 +4612,10 @@ static int adev_open(const hw_module_t* module, const char* name,
     adev->hw_device.release_audio_patch = adev_release_audio_patch;
     adev->hw_device.get_audio_port = adev_get_audio_port;
     adev->hw_device.set_audio_port_config = adev_set_audio_port_config;
+
+    // Initialize the bus address to output stream map
+    adev->out_bus_stream_map = hashmapCreate(10, str_hash_fn, str_eq);
+
     //adev->ar = audio_route_init(MIXER_CARD, NULL);
     //route_init();
     /* adev->cur_route_id initial value is 0 and such that first device
@@ -4570,6 +4624,10 @@ static int adev_open(const hw_module_t* module, const char* name,
     adev->eq_drc_api = NULL;
 #endif
     *device = &adev->hw_device.common;
+
+#ifdef SUPPORT_AUDIO_ADSP
+    platform_adsp_init(adev);
+#endif
 
     adev->bt_wb_speech_enabled = false;
     adev->bt_sco_reroute = 0;

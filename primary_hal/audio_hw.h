@@ -50,6 +50,7 @@
 #include <cutils/log.h>
 #include <cutils/properties.h>
 #include <cutils/str_parms.h>
+#include <cutils/hashmap.h>
 
 #include <hardware/audio.h>
 #include <hardware/hardware.h>
@@ -162,6 +163,8 @@ struct dev_info
 struct audio_device {
     struct audio_hw_device hw_device;
 
+    struct mixer *mixer;
+    Hashmap *out_bus_stream_map;
     pthread_mutex_t lock; /* see note below on mutex acquisition order */
     audio_devices_t out_device; /* "or" of stream_out.device for all active output streams */
     audio_devices_t in_device;
@@ -266,6 +269,7 @@ struct stream_out {
     int num_configs;
 
     const char *address;
+    struct audio_gain gain_stage;
 };
 
 struct stream_in {
