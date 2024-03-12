@@ -120,6 +120,11 @@ else
     commonSharedLibraries += libtinyalsa
 endif
 
+ifeq ($(strip $(ENABLE_TINYALSA_RK_PLUGIN)), true)
+    commonSharedLibraries += libvirtualcard
+    commonSharedLibraries += libsndcardparser
+endif
+
 commonStaticLibraries := libspeex
 
 include $(CLEAR_VARS)
