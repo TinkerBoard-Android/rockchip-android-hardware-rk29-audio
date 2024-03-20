@@ -701,6 +701,12 @@ struct dev_proc_info HDMI_IN_NAME[] =
     {NULL, NULL}, /* Note! Must end with NULL, else will cause crash */
 };
 
+struct dev_proc_info HDMI_IN1_NAME[] =
+{
+    {"rockchiprk628hd", NULL},
+    {NULL, NULL}, /* Note! Must end with NULL, else will cause crash */
+};
+
 struct dev_proc_info BT_IN_NAME[] =
 {
     {"rockchipbt", NULL},
@@ -1091,6 +1097,7 @@ static void read_in_sound_card(struct stream_in *in)
         get_specified_in_dev(&device->dev_in[SND_IN_SOUND_CARD_MIC], card, id, MIC_IN_NAME);
         /* set HDMI audio input info if need hdmi audio input */
         get_specified_in_dev(&device->dev_in[SND_IN_SOUND_CARD_HDMI], card, id, HDMI_IN_NAME);
+        get_specified_in_dev(&device->dev_in[SND_IN_SOUND_CARD_HDMI_1], card, id, HDMI_IN1_NAME);
         get_specified_in_dev(&device->dev_in[SND_IN_SOUND_CARD_BT], card, id, BT_IN_NAME);
     }
     dumpdev_info("in", device->dev_in, SND_IN_SOUND_CARD_MAX);
@@ -1555,15 +1562,22 @@ static void release_buffer(struct resampler_buffer_provider *buffer_provider,
     in->frames_in -= buffer->frame_count;
 }
 
-static bool get_hdmiin_audio_info(struct audio_device *adev, char *prop, int *value)
+const char *device_in_sys[] = {
+    "hdmirx",
+    "rk628"
+};
+
+static bool get_hdmiin_audio_info(struct audio_device *adev, char *prop, int *value, int index)
 {
     char strfile[128];
     FILE* file = NULL;
     char info[20] = {0};
 
+    if (index >= sizeof(device_in_sys)/sizeof(device_in_sys[0]))
+        return false;
     if (!value)
         return false;
-    sprintf(strfile, "/sys/class/hdmirx/%s/%s", "hdmirx", prop);
+    sprintf(strfile, "/sys/class/hdmirx/%s/%s", device_in_sys[index], prop);
     if (access(strfile, 0)) {
         ALOGD("No exist %s", strfile);
         return false;
@@ -1587,12 +1601,12 @@ static bool get_hdmiin_audio_info(struct audio_device *adev, char *prop, int *va
  * @param
  * @return hdmiin audio rate
  */
-static int get_hdmiin_audio_rate(struct audio_device *adev)
+static int get_hdmiin_audio_rate(struct audio_device *adev, int index)
 {
     int rate;
     char value[PROPERTY_VALUE_MAX] = "";
 
-    if (get_hdmiin_audio_info(adev, "audio_rate", &rate)) {
+    if (get_hdmiin_audio_info(adev, "audio_rate", &rate, index)) {
         if (rate <= 0) {
             ALOGD("%s: incorrect audio rate set to 44100", __func__);
             rate = 44100;
@@ -1724,17 +1738,30 @@ static int start_input_stream(struct stream_in *in)
             return -EINVAL;
         }
     } else if (in->device == AUDIO_DEVICE_IN_HDMI) {
-        if (get_hdmiin_audio_info(adev, "audio_present", &hdmiin_present)) {
+        char value[PROPERTY_VALUE_MAX];
+
+        in->hdmiindex = 0;
+        if (property_get("tvinput.hdmiin.type", value, NULL) > 0) {
+            ALOGD("start_input_stream tvinput.hdmiin.type=%s", value);
+            if(atoi(value))
+                in->hdmiindex = 1;
+        }
+
+        if (get_hdmiin_audio_info(adev, "audio_present", &hdmiin_present, in->hdmiindex)) {
             if (!hdmiin_present) {
                 ALOGD("hdmiin audio is no present, don't open hdmiin sound");
                 return -EEXIST;
             }
         }
-        card = (int)adev->dev_in[SND_IN_SOUND_CARD_HDMI].card;
-        device =  adev->dev_in[SND_IN_SOUND_CARD_HDMI].device;
-
+        if (in->hdmiindex) {
+            card = (int)adev->dev_in[SND_IN_SOUND_CARD_HDMI_1].card;
+            device =  adev->dev_in[SND_IN_SOUND_CARD_HDMI_1].device;
+        } else {
+            card = (int)adev->dev_in[SND_IN_SOUND_CARD_HDMI].card;
+            device =  adev->dev_in[SND_IN_SOUND_CARD_HDMI].device;
+        }
         if (card != SND_IN_SOUND_CARD_UNKNOWN) {
-            in->config->rate = get_hdmiin_audio_rate(adev);
+            in->config->rate = get_hdmiin_audio_rate(adev, in->hdmiindex);
             in->pcm = pcm_open(card, device, PCM_IN | PCM_MONOTONIC, in->config);
             ALOGD("open HDMIIN %d", card);
         }
@@ -3361,7 +3388,7 @@ static ssize_t in_read(struct audio_stream_in *stream, void* buffer,
     size_t frames_rd = 0;
 
     if (in->device == AUDIO_DEVICE_IN_HDMI) {
-        unsigned int rate = get_hdmiin_audio_rate(adev);
+        unsigned int rate = get_hdmiin_audio_rate(adev, in->hdmiindex);
         if(rate != in->config->rate){
             ALOGD("HDMI-In: rate is changed: %d -> %d, restart input stream",
                     in->config->rate, rate);
