@@ -272,14 +272,56 @@ int profile_read(struct profile *profile, const char *name)
     return 0;
 }
 
+int profile_write(struct profile *profile, const char *name)
+{
+    FILE *file;
+    int ret;
+
+    file = fopen(name, "wb+");
+    if (!file) {
+        ALOGE("%s: failed to open %s", __func__, name);
+        return -EINVAL;
+    }
+
+    ret = fwrite(profile, sizeof(float), sizeof(*profile) / sizeof(float), file);
+    if (ret < 0) {
+        ALOGE("%s: failed to write %s", __func__, name);
+        fclose(file);
+        return ret;
+    }
+
+    fclose(file);
+
+    return 0;
+}
+
 /* TODO: Load presets here, i.e. "classic", "metting" and "standard". */
 int profile_load(struct profile *profile, unsigned int sampling_rate, unsigned int channels)
 {
     char fname[PATH_MAX];
     int ret;
 
+    snprintf(fname, sizeof(fname), PROFILE_PATH_SAVED_FMT, sampling_rate, channels);
+    ret = profile_read(profile, fname);
+    if (!ret)
+        return 0;
+
+    /* Fallback to default profile */
     snprintf(fname, sizeof(fname), PROFILE_PATH_FMT, sampling_rate, channels);
     ret = profile_read(profile, fname);
+    if (ret)
+        return ret;
+
+    return 0;
+}
+
+int profile_save(struct profile *profile, unsigned int sampling_rate, unsigned int channels)
+{
+    char fname[PATH_MAX];
+    int ret;
+
+    snprintf(fname, sizeof(fname), PROFILE_PATH_SAVED_FMT, sampling_rate, channels);
+    ret = profile_write(profile, fname);
     if (ret)
         return ret;
 

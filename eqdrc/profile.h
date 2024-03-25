@@ -19,6 +19,7 @@
 
 #define PROFILE_PATH_PREFIX "/vendor/etc/rkaudio_effect_eqdrc_"
 #define PROFILE_PATH_FMT "/vendor/etc/rkaudio_effect_eqdrc_%dhz_%dch.bin"
+#define PROFILE_PATH_SAVED_FMT "/data/vendor/audio/rkaudio_effect_eqdrc_%dhz_%dch.bin"
 
 #define MAX_CHANNELS                    2
 
@@ -176,6 +177,7 @@ struct profile {
 void profile_dump(struct profile *profile);
 int profile_read(struct profile *profile, const char *name);
 int profile_load(struct profile *profile, unsigned int sampling_rate, unsigned int channels);
+int profile_save(struct profile *profile, unsigned int sampling_rate, unsigned int channels);
 void profile_release(struct profile *profile);
 
 #endif /* EQDRC_PROFILE_H_ */

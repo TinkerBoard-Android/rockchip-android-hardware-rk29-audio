@@ -227,11 +227,13 @@ static int eqdrc_fx_set_param(effect_handle_t self, uint32_t cmd_size, void *cmd
             break;
         }
 
-        /* TODO: Set the profile of current preset to algo not the common profile. */
-        memcpy(&eqdrc->current_preset, &((uint32_t *)val)[0], sizeof(eqdrc->current_preset));
-        memcpy(&eqdrc->profile, &((uint32_t *)val)[1], sizeof(eqdrc->profile));
-        profile_dump(&eqdrc->profile);
-        algo_set_params(&eqdrc->algo, &eqdrc->profile);
+        if (eqdrc->current_preset == EQDRC_PRESET_CUSTOM) {
+            memcpy(&eqdrc->current_preset, &((uint32_t *)val)[0], sizeof(eqdrc->current_preset));
+            memcpy(&eqdrc->profile, &((uint32_t *)val)[1], sizeof(eqdrc->profile));
+            algo_set_params(&eqdrc->algo, &eqdrc->profile);
+            profile_save(&eqdrc->profile, eqdrc->sampling_rate, eqdrc->out_channel_count);
+            profile_dump(&eqdrc->profile);
+        }
         break;
     default:
         break;
