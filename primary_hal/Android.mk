@@ -33,10 +33,13 @@ commonSrcFiles := \
    voice/effect.c \
    voice/profile.c
 
+ifeq ($(strip $(ENABLE_ADSP)), true)
+commonSrcFiles += \
+    adsp_config/platform_adsp.c
+endif
 ifeq ($(strip $(ENABLE_AUDIO_HAL_HFP_HF)), true)
    commonSrcFiles += audio_hw_hfp.c
 endif
-
 ifeq ($(strip $(BOARD_USE_AUDIO_EQDRC)),true)
 commonSrcFiles += voice_eq_preprocess.c
 endif
@@ -44,6 +47,14 @@ commonCIncludes := \
    $(call include-path-for, audio-utils) \
    $(call include-path-for, audio-route) \
    $(call include-path-for, speex)
+ifeq ($(strip $(ENABLE_ADSP)), true)
+commonCIncludes += \
+    adsp_config/platform_adsp.h
+endif
+ifeq ($(strip $(ENABLE_ADSP_RK3308)), true)
+commonCIncludes += \
+    adsp_config/rk3308_config.h
+endif
 
 commonCFlags := -Wno-unused-parameter
 commonCFlags += -DLIBTINYALSA_ENABLE_VNDK_EXT
@@ -52,6 +63,9 @@ ifneq ($(filter box atv, $(strip $(TARGET_BOARD_PLATFORM_PRODUCT))), )
 endif
 ifeq ($(strip $(ENABLE_AUDIO_HAL_HFP_HF)), true)
     commonCFlags += -DSUPPORT_AUDIO_HAL_HFP_HF
+endif
+ifeq ($(strip $(ENABLE_ADSP)), true)
+    commonCFlags += -DSUPPORT_AUDIO_ADSP
 endif
 ifeq ($(strip $(BOARD_USE_DRM)),true)
     commonCFlags += -DUSE_DRM
