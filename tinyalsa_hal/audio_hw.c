@@ -3381,7 +3381,9 @@ static ssize_t in_read(struct audio_stream_in *stream, void* buffer,
         if(rate != in->config->rate){
             ALOGD("HDMI-In: rate is changed: %d -> %d, restart input stream",
                     in->config->rate, rate);
+            pthread_mutex_lock(&in->lock);
             do_in_standby(in);
+            pthread_mutex_unlock(&in->lock);
         }
     }
     /*
