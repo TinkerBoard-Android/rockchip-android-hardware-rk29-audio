@@ -437,7 +437,11 @@ unsigned getOutputRouteFromDevice(uint32_t device)
 {
     switch (device) {
     case AUDIO_DEVICE_OUT_SPEAKER:
+#ifdef RK356X
+        return HEADPHONE_NORMAL_ROUTE;
+#else
         return SPEAKER_NORMAL_ROUTE;
+#endif
     case AUDIO_DEVICE_OUT_WIRED_HEADSET:
         return HEADSET_NORMAL_ROUTE;
     case AUDIO_DEVICE_OUT_WIRED_HEADPHONE:

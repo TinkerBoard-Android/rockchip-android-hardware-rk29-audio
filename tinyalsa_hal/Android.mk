@@ -92,6 +92,9 @@ endif
 ifeq ($(strip $(TARGET_BOARD_PLATFORM)),rk3588)
     commonCFlags += -DRK3588
 endif
+ifeq ($(strip $(TARGET_BOARD_PLATFORM)),rk356x)
+    commonCFlags += -DRK356X
+endif
 ifeq ($(AUD_VOICE_CONFIG),voice_support)
     commonCFlags += -DVOICE_SUPPORT
 endif
