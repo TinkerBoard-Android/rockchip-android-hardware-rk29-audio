@@ -118,3 +118,27 @@ void audio_effect_set_config(struct listnode *effects, effect_config_t *config)
         }
     }
 }
+
+void audio_effect_set_config_reverse(struct listnode *effects, effect_config_t *config)
+{
+    struct listnode *node;
+    struct effect_list *entry;
+    uint32_t cmd_code;
+    uint32_t cmd_size;
+    void *cmd_data;
+    uint32_t reply_size;
+    int reply_data;
+
+    list_for_each(node, effects) {
+        entry = node_to_item(node, struct effect_list, list);
+        if ((*entry->handle)->command) {
+            cmd_code = EFFECT_CMD_SET_CONFIG_REVERSE;
+            cmd_size = sizeof(effect_config_t);
+            cmd_data = (void *)config;
+            reply_size = sizeof(reply_data);
+
+            (*entry->handle)->command(entry->handle, cmd_code, cmd_size, cmd_data,
+                                      &reply_size, &reply_data);
+        }
+    }
+}

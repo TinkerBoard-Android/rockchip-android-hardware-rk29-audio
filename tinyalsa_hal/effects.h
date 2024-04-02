@@ -28,3 +28,4 @@ void audio_effect_remove(struct listnode *effects, effect_handle_t effect);
 void audio_effect_process(struct listnode *effects, void *in, void *out, size_t frames);
 void audio_effect_process_reverse(struct listnode *effects, void *in, void *out, size_t frames);
 void audio_effect_set_config(struct listnode *effects, effect_config_t *config);
+void audio_effect_set_config_reverse(struct listnode *effects, effect_config_t *config);
