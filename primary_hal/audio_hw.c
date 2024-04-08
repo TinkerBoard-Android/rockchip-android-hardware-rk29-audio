@@ -4393,6 +4393,12 @@ static int adev_create_audio_patch(struct audio_hw_device *dev,
     audio_patch_handle_t *patch_handle = NULL;
     bool wasStandby = true;
     int ret = 0;
+
+    if (adev->mode == AUDIO_MODE_IN_CALL) {
+        ALOGE("%s mode in call ", __func__);
+        return 0;
+    }
+
     /**
      * 1. device --> mix (recording)
      * 2. mix --> device (playback)
@@ -4480,7 +4486,7 @@ static int adev_create_audio_patch(struct audio_hw_device *dev,
         *patch_handle = *handle;
         if (!wasStandby) {
             lock_stream(adev, out);
-            if (in != NULL) {
+            if (out != NULL) {
                 ret = start_output_stream(out);
                 if (ret < 0) {
                     ALOGE("%s() start_output_stream fail", __func__);
