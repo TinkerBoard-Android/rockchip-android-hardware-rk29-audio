@@ -69,9 +69,6 @@
 
 #include "voice_preprocess.h"
 #include "audio_hw_hdmi.h"
-#ifdef AUDIO_EQDRC
-#include "voice_eq_preprocess.h"
-#endif
 #include "denoise/rkdenoise.h"
 #include "bitstream/audio_bitstream_manager.h"
 #include "voice/voice.h"
@@ -177,9 +174,6 @@ struct audio_device {
     bool   screenOff;
 #ifdef AUDIO_3A
     rk_process_api* voice_api;
-#endif
-#ifdef AUDIO_EQDRC
-    rk_eq_drc_api *eq_drc_api;
 #endif
 
     /*

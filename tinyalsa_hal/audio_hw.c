@@ -1302,35 +1302,6 @@ static int open_pcm(int card, int device, int index, struct stream_out *out)
     return 0;
 }
 
-#ifdef AUDIO_EQDRC
-int rk_eq_drc_init(struct audio_device *adev, struct stream_out *out)
-{
-    char param[100];
-    unsigned long frame_size = ((out->config.channels *
-                                pcm_format_to_bits(out->config.format))/8);
-    sprintf(param, "/data/cfg/eq_bin/Para_%dHz_%dch.bin",
-            out->config.rate, out->config.channels);
-    ALOGD("step 1-%s access :%d frame_size:%d", param,access(param, 0),frame_size);
-    if(access(param, 0)) {
-        sprintf(param, "/vendor/etc/Para_%dHz_%dch.bin",
-                out->config.rate, out->config.channels);
-    }
-    ALOGD("step 2-%s access :%d", param,access(param, 0));
-    if (!access(param, 0)) {
-        ALOGD("creating rk eq_drc para file %s period size %d",
-                                param, out->config.period_size);
-        adev->eq_drc_api = rk_eq_drc_create(param, out->config.period_size, frame_size);
-        if (adev->eq_drc_api == NULL) {
-            ALOGE("crate rk eq_drc failed!");
-        }
-        ALOGD("rk eq_drc created %x", adev->eq_drc_api);
-    } else {
-        ALOGD("param %s do not exist, eq_drc created fail", param);
-    }
-     return 0;
-}
-#endif
-
 /**
  * @brief start_output_stream
  * must be called with hw device outputs list, output stream, and hw device mutexes locked
@@ -1476,14 +1447,6 @@ static int start_output_stream(struct stream_out *out)
     adev->out_device |= out->device;
     out_dump((const struct audio_stream *)out, 0);
     ALOGD("%s:%d, out = %p",__FUNCTION__,__LINE__,out);
-#ifdef AUDIO_EQDRC
-    if((adev->eq_drc_api == NULL) && (is_bitstream(out) == false) &&
-        (out->devices[0] == AUDIO_DEVICE_OUT_SPEAKER)) {
-        rk_eq_drc_init(adev, out);
-    }
-    if(adev->eq_drc_api)
-        adev->eq_drc_api->start_record();
-#endif
     return 0;
 }
 
@@ -2131,10 +2094,6 @@ static void do_out_standby(struct stream_out *out)
         }
 #endif
 
-#ifdef AUDIO_EQDRC
-        if(adev->eq_drc_api)
-            adev->eq_drc_api->stop_record();
-#endif
         /* Skip resetting the mixer if no output device is active */
         if (adev->out_device) {
             route_pcm_open(getRouteFromDevice(adev->out_device));
@@ -2839,12 +2798,6 @@ false_alarm:
         goto exit;
     }
 
-#ifdef AUDIO_EQDRC
-    if (adev->eq_drc_api != NULL) {
-        adev->eq_drc_api->rk_eq_drc_process(buffer, buffer,
-                                        bytes, 2, pcm_format_to_bits(out->config.format));
-    }
-#endif
 
 #ifdef AUDIO_3A
     if (adev->voice_api != NULL) {
@@ -3958,14 +3911,6 @@ static void adev_close_output_stream(struct audio_hw_device *dev,
     }
 
     pthread_mutex_unlock(&adev->lock_outputs);
-
-#ifdef AUDIO_EQDRC
-    if (adev->eq_drc_api != NULL) {
-        rk_eq_drc_destory();
-        adev->eq_drc_api = NULL;
-    }
-#endif
-
     free(stream);
 }
 
@@ -4801,9 +4746,6 @@ static int adev_open(const hw_module_t* module, const char* name,
     //route_init();
     /* adev->cur_route_id initial value is 0 and such that first device
      * selection is always applied by select_devices() */
-#ifdef AUDIO_EQDRC
-    adev->eq_drc_api = NULL;
-#endif
     *device = &adev->hw_device.common;
 
     adev->bt_wb_speech_enabled = false;
