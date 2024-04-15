@@ -20,6 +20,7 @@
 struct effect_list {
     struct listnode list;
     effect_handle_t handle;
+    effect_descriptor_t desc;
 };
 
 int audio_effect_count(struct listnode *effects);

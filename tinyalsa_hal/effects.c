@@ -31,11 +31,25 @@ int audio_effect_count(struct listnode *effects)
 
 void audio_effect_add(struct listnode *effects, effect_handle_t effect)
 {
+    effect_descriptor_t desc;
+    struct listnode *node;
     struct effect_list *entry;
+
+    if ((*effect)->get_descriptor(effect, &desc))
+        return;
+
+    if ((desc.flags & EFFECT_FLAG_INSERT_MASK) == EFFECT_FLAG_INSERT_EXCLUSIVE) {
+        list_for_each(node, effects) {
+            entry = node_to_item(node, struct effect_list, list);
+            if (!memcmp(&entry->desc.uuid, &desc.uuid, sizeof(desc.uuid)))
+                return;
+        }
+    }
 
     entry = (struct effect_list *)calloc(1, sizeof(*entry));
     if (entry) {
         entry->handle = effect;
+        memcpy(&entry->desc, &desc, sizeof(desc));
         list_add_tail(effects, &entry->list);
     }
 }
