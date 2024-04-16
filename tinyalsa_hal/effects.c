@@ -38,6 +38,14 @@ void audio_effect_add(struct listnode *effects, effect_handle_t effect)
     if ((*effect)->get_descriptor(effect, &desc))
         return;
 
+    /*
+     * The effect implements a process function should be processed in the
+     * audio flinger, otherwise the audio flinger and the stream HAL will
+     * process the same effect.
+     */
+    if ((desc.flags & EFFECT_FLAG_NO_PROCESS_MASK) != EFFECT_FLAG_NO_PROCESS)
+        return;
+
     if ((desc.flags & EFFECT_FLAG_INSERT_MASK) == EFFECT_FLAG_INSERT_EXCLUSIVE) {
         list_for_each(node, effects) {
             entry = node_to_item(node, struct effect_list, list);
