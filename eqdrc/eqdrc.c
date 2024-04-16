@@ -21,6 +21,7 @@
 #include <string.h>
 #include <utils/Log.h>
 #include <utils/Timers.h>
+#include <cutils/list.h>
 #include <hardware/audio_effect.h>
 #include "algo.h"
 #include "profile.h"
@@ -62,6 +63,7 @@ static const char *eqdrc_preset_names[EQDRC_NUM_PRESET] = {
 //------------------------------------------------------------------------------
 struct eqdrc {
     const struct effect_interface_s *itfe;
+    struct listnode list;
     struct algo algo;
     struct profile profile;
     uint32_t current_preset; // current preset
@@ -84,12 +86,29 @@ const effect_descriptor_t eqdrc_descriptor = {
     { 0x79fe72b2, 0x4182, 0x44c1, 0xb2ea, { 0x00, 0x02, 0xa5, 0xd5, 0xc5, 0x1b } }, // uuid
     EFFECT_CONTROL_API_VERSION,
     (EFFECT_FLAG_TYPE_POST_PROC | EFFECT_FLAG_DEVICE_IND | EFFECT_FLAG_NO_PROCESS |
-     EFFECT_FLAG_HW_ACC_TUNNEL),
+     EFFECT_FLAG_HW_ACC_TUNNEL | EFFECT_FLAG_INSERT_EXCLUSIVE),
     0, // FIXME indicate CPU load
     0, // FIXME indicate memory usage
     "EQ DRC",
     "Rockchip Electronics Co. Ltd."
 };
+
+//------------------------------------------------------------------------------
+// Effect global context
+//------------------------------------------------------------------------------
+struct listnode eqdrc_list;
+pthread_mutex_t eqdrc_list_lock;
+static int eqdrc_initialized = 0;
+
+static void eqdrc_init()
+{
+    if (eqdrc_initialized)
+        return;
+
+    pthread_mutex_init(&eqdrc_list_lock, NULL);
+    list_init(&eqdrc_list);
+    eqdrc_initialized = 1;
+}
 
 //------------------------------------------------------------------------------
 // Effect Command processing
@@ -183,6 +202,8 @@ static int eqdrc_fx_set_param(effect_handle_t self, uint32_t cmd_size, void *cmd
                               uint32_t *reply_size, void *reply_data)
 {
     struct eqdrc *eqdrc = (struct eqdrc *)self;
+    struct eqdrc *entry;
+    struct listnode *node;
     effect_param_t *p;
     int voffset;
     uint32_t *param;
@@ -234,6 +255,20 @@ static int eqdrc_fx_set_param(effect_handle_t self, uint32_t cmd_size, void *cmd
             profile_save(&eqdrc->profile, eqdrc->sampling_rate, eqdrc->out_channel_count);
             profile_dump(&eqdrc->profile);
         }
+
+        pthread_mutex_lock(&eqdrc_list_lock);
+
+        /* Sync the common profile to other sessions if they prefer the custom preset. */
+        list_for_each(node, &eqdrc_list) {
+            entry = node_to_item(node, struct eqdrc, list);
+            if ((entry != eqdrc) && (entry->current_preset == EQDRC_PRESET_CUSTOM)) {
+                memcpy(&entry->profile, &((uint32_t *)val)[1], sizeof(entry->profile));
+                algo_set_params(&entry->algo, &entry->profile);
+            }
+        }
+
+        pthread_mutex_unlock(&eqdrc_list_lock);
+
         break;
     default:
         break;
@@ -533,6 +568,10 @@ static int32_t eqdrc_create_effect(const effect_uuid_t *uuid, int32_t session_id
 
     *interface = (effect_handle_t)&eqdrc->itfe;
 
+    pthread_mutex_lock(&eqdrc_list_lock);
+    list_add_tail(&eqdrc_list, &eqdrc->list);
+    pthread_mutex_unlock(&eqdrc_list_lock);
+
     return 0;
 }
 
@@ -548,6 +587,10 @@ static int32_t eqdrc_release_effect(effect_handle_t interface)
     algo_release(&eqdrc->algo);
     profile_release(&eqdrc->profile);
     free(eqdrc);
+
+    pthread_mutex_lock(&eqdrc_list_lock);
+    list_remove(&eqdrc->list);
+    pthread_mutex_unlock(&eqdrc_list_lock);
 
     return 0;
 }
@@ -571,6 +614,8 @@ static int32_t eqdrc_get_descriptor(const effect_uuid_t *uuid, effect_descriptor
         if (tuner_init())
             ALOGE("failed to initialize tuner");
 #endif
+
+    eqdrc_init();
 
     return 0;
 }
