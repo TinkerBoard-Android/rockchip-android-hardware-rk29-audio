@@ -3549,7 +3549,7 @@ static int in_get_capture_position(const struct audio_stream_in *stream,
             *frames = in->frames_read + avail;
             *time = timestamp.tv_sec * 1000000000LL + timestamp.tv_nsec;
             ret = 0;
-            ALOGD("Pos: %" PRId64 " %" PRId64, *time, *frames);
+            ALOGV("Pos: %" PRId64 " %" PRId64, *time, *frames);
         }
     }
 exit:
