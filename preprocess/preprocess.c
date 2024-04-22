@@ -320,7 +320,7 @@ static int session_create_effect(struct preproc_session *session, int32_t proc_i
         session->sampling_rate = PREPROC_DEFAULT_SAMPLING_RATE;
         session->in_channel_count = PREPROC_DEFAULT_CHANNEL;
         session->out_channel_count = PREPROC_DEFAULT_CHANNEL;
-        session->rev_channel_count = PREPROC_DEFAULT_CHANNEL;
+        session->rev_channel_count = 0;
         session->enabled_msk = 0;
         session->processed_msk = 0;
         session->rev_enabled_msk = 0;
@@ -393,7 +393,6 @@ static int session_set_config(struct preproc_session *session, effect_config_t *
     session->frame_count = session->sampling_rate / 100;
     session->in_channel_count = in_channel_count;
     session->out_channel_count = out_channel_count;
-    session->rev_channel_count = in_channel_count;
 
     session->state = PREPROC_SESSION_STATE_CONFIG;
 
