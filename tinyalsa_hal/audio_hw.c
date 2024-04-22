@@ -1669,13 +1669,13 @@ static void config_input_effects(struct stream_in *in)
 #if PCM_REFERENCE_CHANNELS
     memset(&config, 0, sizeof(config));
     config.inputCfg.samplingRate = in->config->rate;
-    config.inputCfg.channels = audio_channel_in_mask_from_count(PCM_CAPTURE_CHANNELS);
+    config.inputCfg.channels = audio_channel_in_mask_from_count(PCM_REFERENCE_CHANNELS);
     config.inputCfg.format = AUDIO_FORMAT_PCM_16_BIT;
     config.inputCfg.accessMode = EFFECT_BUFFER_ACCESS_READ;
     config.inputCfg.mask = mask;
 
     config.outputCfg.samplingRate = in->config->rate;
-    config.outputCfg.channels = audio_channel_in_mask_from_count(PCM_CAPTURE_CHANNELS);
+    config.outputCfg.channels = audio_channel_in_mask_from_count(PCM_REFERENCE_CHANNELS);
     config.outputCfg.format = AUDIO_FORMAT_PCM_16_BIT;
     config.outputCfg.accessMode = count > 1 ?
                                   EFFECT_BUFFER_ACCESS_ACCUMULATE :
