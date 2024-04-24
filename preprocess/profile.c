@@ -901,8 +901,6 @@ static int load_bf_config(xmlNodePtr node, void **param)
 
         if (!strcmp(name, "ref_pos"))
             ret = prop_get_int(prop, &bf->ref_pos);
-        else if (!strcmp(name, "num_ref_channel"))
-            ret = prop_get_int(prop, &bf->num_ref_channel);
         else if (!strcmp(name, "drop_ref_channel"))
             ret = prop_get_int(prop, &bf->drop_ref_channel);
         else if (!strcmp(name, "targ"))
@@ -1389,6 +1387,13 @@ static void profile_set_model(struct profile *profile, uint32_t enabled_mask)
     }
 }
 
+static void profile_set_bf_ref_channel(struct profile *profile)
+{
+    SKVPreprocessParam *bf = profile->param.bf_param;
+
+    bf->num_ref_channel = profile->channels_ref;
+}
+
 int profile_init(struct profile *profile, int rate, int frames, int channels_src, int channels_ref,
                  uint32_t enabled_mask)
 {
@@ -1420,6 +1425,7 @@ int profile_init(struct profile *profile, int rate, int frames, int channels_src
     profile->channels_ref = channels_ref;
     profile->channels = channels_ref + channels_src;
     profile_set_model(profile, enabled_mask);
+    profile_set_bf_ref_channel(profile);
     profile_dump(profile);
 
     xmlFreeDoc(config);

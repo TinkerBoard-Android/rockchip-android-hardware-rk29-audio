@@ -25,7 +25,7 @@
     <bf>
         <ref_pos>1</ref_pos>
         <targ>0</targ>
-        <num_ref_channel>2</num_ref_channel>
+        <!-- num_ref_channel is moved to profile_init() -->
         <drop_ref_channel>0</drop_ref_channel>
 
         <fast_aec>
