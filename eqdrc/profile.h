@@ -18,7 +18,7 @@
 #define EQDRC_PROFILE_H_
 
 #define PROFILE_PATH_PREFIX "/vendor/etc/rkaudio_effect_eqdrc_"
-#define PROFILE_PATH_FMT "/vendor/etc/rkaudio_effect_eqdrc_%dhz_%dch.bin"
+#define PROFILE_PATH_FMT "/vendor/etc/rkaudio_effect_eqdrc_%dhz_%dch%s.bin"
 #define PROFILE_PATH_SAVED_FMT "/data/vendor/audio/rkaudio_effect_eqdrc_%dhz_%dch.bin"
 
 #define MAX_CHANNELS                    2
@@ -31,6 +31,16 @@
 #define EQ_BAND_FILTER_HIGH_SHELF       2
 #define EQ_BAND_FILTER_GENERAL_LP       3
 #define EQ_BAND_FILTER_GENERAL_HP       4
+
+/* Presets */
+enum {
+    EQDRC_PRESET_CUSTOM = 0,
+    EQDRC_PRESET_STANDARD,
+    EQDRC_PRESET_MEETING,
+    EQDRC_PRESET_CLASSICAL,
+    EQDRC_PRESET_CLASSROOM,
+    EQDRC_NUM_PRESET,
+};
 
 /* SPK */
 // 0x50
@@ -176,7 +186,8 @@ struct profile {
 
 void profile_dump(struct profile *profile);
 int profile_read(struct profile *profile, const char *name);
-int profile_load(struct profile *profile, unsigned int sampling_rate, unsigned int channels);
+int profile_load(struct profile *profile, unsigned int sampling_rate, unsigned int channels,
+                 int preset);
 int profile_save(struct profile *profile, unsigned int sampling_rate, unsigned int channels);
 void profile_release(struct profile *profile);
 

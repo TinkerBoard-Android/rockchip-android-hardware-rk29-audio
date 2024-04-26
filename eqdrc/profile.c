@@ -295,19 +295,39 @@ int profile_write(struct profile *profile, const char *name)
     return 0;
 }
 
-/* TODO: Load presets here, i.e. "classic", "metting" and "standard". */
-int profile_load(struct profile *profile, unsigned int sampling_rate, unsigned int channels)
+int profile_load(struct profile *profile, unsigned int sampling_rate, unsigned int channels,
+                 int preset)
 {
     char fname[PATH_MAX];
+    const char *pname;
     int ret;
 
-    snprintf(fname, sizeof(fname), PROFILE_PATH_SAVED_FMT, sampling_rate, channels);
-    ret = profile_read(profile, fname);
-    if (!ret)
-        return 0;
+    switch (preset) {
+    case EQDRC_PRESET_STANDARD:
+        pname = "_standard";
+        break;
+    case EQDRC_PRESET_MEETING:
+        pname = "_meeting";
+        break;
+    case EQDRC_PRESET_CLASSICAL:
+        pname = "_classical";
+        break;
+    case EQDRC_PRESET_CLASSROOM:
+        pname = "_classroom";
+        break;
+    default:
+        pname = "";
+        break;
+    }
 
-    /* Fallback to default profile */
-    snprintf(fname, sizeof(fname), PROFILE_PATH_FMT, sampling_rate, channels);
+    if (preset == EQDRC_PRESET_CUSTOM) {
+        snprintf(fname, sizeof(fname), PROFILE_PATH_SAVED_FMT, sampling_rate, channels);
+        ret = profile_read(profile, fname);
+        if (!ret)
+            return 0;
+    }
+
+    snprintf(fname, sizeof(fname), PROFILE_PATH_FMT, sampling_rate, channels, pname);
     ret = profile_read(profile, fname);
     if (ret)
         return ret;
