@@ -1593,6 +1593,10 @@ static int get_hdmiin_audio_rate(struct audio_device *adev)
     char value[PROPERTY_VALUE_MAX] = "";
 
     if (get_hdmiin_audio_info(adev, "audio_rate", &rate)) {
+        if (rate <= 0) {
+            ALOGD("%s: incorrect audio rate set to 44100", __func__);
+            rate = 44100;
+        }
         return rate;
     }
     property_get("vendor.hdmiin.audiorate", value, STR_44_1KHZ);
