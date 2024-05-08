@@ -647,6 +647,12 @@ struct dev_proc_info HDMI_1_OUT_NAME[] =
     {NULL, NULL}, /* Note! Must end with NULL, else will cause crash */
 };
 
+struct dev_proc_info HDMI_ARC_OUT_NAME[] =
+{
+    {"rockchiphdmiarc", NULL,},
+    {NULL, NULL}, /* Note! Must end with NULL, else will cause crash */
+};
+
 struct dev_proc_info SPDIF_OUT_NAME[] =
 {
     {"ROCKCHIPSPDIF", "dit-hifi",},
@@ -997,6 +1003,7 @@ static void read_out_sound_card(struct stream_out *out)
         get_specified_out_dev(&device->dev_out[SND_OUT_SOUND_CARD_SPEAKER], card, id, SPEAKER_OUT_NAME);
         get_specified_out_dev(&device->dev_out[SND_OUT_SOUND_CARD_HDMI], card, id, HDMI_OUT_NAME);
         get_specified_out_dev(&device->dev_out[SND_OUT_SOUND_CARD_HDMI_1], card, id, HDMI_1_OUT_NAME);
+        get_specified_out_dev(&device->dev_out[SND_OUT_SOUND_CARD_HDMI_ARC], card, id, HDMI_ARC_OUT_NAME);
         get_specified_out_dev(&device->dev_out[SND_OUT_SOUND_CARD_SPDIF], card, id, SPDIF_OUT_NAME);
         get_specified_out_dev(&device->dev_out[SND_OUT_SOUND_CARD_SPDIF_1], card, id, SPDIF_1_OUT_NAME);
         get_specified_out_dev(&device->dev_out[SND_OUT_SOUND_CARD_BT], card, id, BT_OUT_NAME);
@@ -1404,6 +1411,15 @@ static int start_output_stream(struct stream_out *out)
                     adev->owner[SOUND_CARD_SPDIF] = (int*)out;
                 }
             }
+        }
+
+        if (out->devices[i] == AUDIO_DEVICE_OUT_HDMI_ARC) {
+            audio_devices_t route_device = out->devices[i];
+            route_pcm_card_open(adev->dev_out[SND_OUT_SOUND_CARD_HDMI_ARC].card, getRouteFromDevice(route_device));
+            card = adev->dev_out[SND_OUT_SOUND_CARD_HDMI_ARC].card;
+            device = adev->dev_out[SND_OUT_SOUND_CARD_HDMI_ARC].device;
+            ret = open_pcm(card, device, (int)SND_OUT_SOUND_CARD_HDMI_ARC, out);
+            if (ret < 0) return ret;
         }
 
 #ifdef SUPPORT_VX_ROCKCHIP
@@ -4680,6 +4696,7 @@ static void adev_open_init(struct audio_device *adev)
     adev->dev_out[SND_OUT_SOUND_CARD_SPDIF].id = "SPDIF";
     adev->dev_out[SND_OUT_SOUND_CARD_SPDIF_1].id = "SPDIF_1";
     adev->dev_out[SND_OUT_SOUND_CARD_BT].id = "BT";
+    adev->dev_out[SND_OUT_SOUND_CARD_HDMI_ARC].id = "HDMI_ARC";
     adev->dev_in[SND_IN_SOUND_CARD_MIC].id = "MIC";
     adev->dev_in[SND_IN_SOUND_CARD_BT].id = "BT";
     adev->owner[0] = NULL;
