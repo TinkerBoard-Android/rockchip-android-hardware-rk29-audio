@@ -584,13 +584,13 @@ static int32_t eqdrc_release_effect(effect_handle_t interface)
     if (!interface)
         return -EINVAL;
 
-    algo_release(&eqdrc->algo);
-    profile_release(&eqdrc->profile);
-    free(eqdrc);
-
     pthread_mutex_lock(&eqdrc_list_lock);
     list_remove(&eqdrc->list);
     pthread_mutex_unlock(&eqdrc_list_lock);
+
+    algo_release(&eqdrc->algo);
+    profile_release(&eqdrc->profile);
+    free(eqdrc);
 
     return 0;
 }
