@@ -35,27 +35,14 @@
 #define EQDRC_PARAM_PROPERTIES          3
 
 //------------------------------------------------------------------------------
-// Effect presets
+// Effect presets Name
 //------------------------------------------------------------------------------
-/* TODO: add support other presets. */
-// #define SUPPORT_EQDRC_OTHER_PRESETS
-enum {
-    EQDRC_PRESET_CUSTOM = 0,
-#if SUPPORT_EQDRC_OTHER_PRESETS
-    EQDRC_PRESET_STANDARD,
-    EQDRC_PRESET_METTING,
-    EQDRC_PRESET_CLASSICAL,
-#endif
-    EQDRC_NUM_PRESET,
-};
-
 static const char *eqdrc_preset_names[EQDRC_NUM_PRESET] = {
     "Custom",
-#if SUPPORT_EQDRC_OTHER_PRESETS
     "Standard",
-    "Metting",
+    "Meeting",
     "Classical",
-#endif
+    "Classroom",
 };
 
 //------------------------------------------------------------------------------
@@ -110,6 +97,25 @@ static void eqdrc_init()
     eqdrc_initialized = 1;
 }
 
+static void eqdrc_sync_profile(struct eqdrc *eqdrc)
+{
+    struct eqdrc *entry;
+    struct listnode *node;
+
+    pthread_mutex_lock(&eqdrc_list_lock);
+
+    /* Sync the common profile to other sessions if they prefer the custom preset. */
+    list_for_each(node, &eqdrc_list) {
+        entry = node_to_item(node, struct eqdrc, list);
+        if ((entry != eqdrc) && (entry->current_preset == EQDRC_PRESET_CUSTOM)) {
+            memcpy(&entry->profile, &eqdrc->profile, sizeof(entry->profile));
+            algo_set_params(&entry->algo, &entry->profile);
+        }
+    }
+
+    pthread_mutex_unlock(&eqdrc_list_lock);
+}
+
 //------------------------------------------------------------------------------
 // Effect Command processing
 //------------------------------------------------------------------------------
@@ -156,7 +162,8 @@ static int eqdrc_fx_set_config(effect_handle_t self, uint32_t cmd_size, void *cm
         ALOGV("%s: sr %d cnl %08x", __func__, config->inputCfg.samplingRate,
               config->inputCfg.channels);
 
-        if (profile_load(&eqdrc->profile, config->outputCfg.samplingRate, out_channels)) {
+        if (profile_load(&eqdrc->profile, config->outputCfg.samplingRate, out_channels,
+                         eqdrc->current_preset)) {
             ALOGD("failed to load profile");
             return -EINVAL;
         }
@@ -202,14 +209,13 @@ static int eqdrc_fx_set_param(effect_handle_t self, uint32_t cmd_size, void *cmd
                               uint32_t *reply_size, void *reply_data)
 {
     struct eqdrc *eqdrc = (struct eqdrc *)self;
-    struct eqdrc *entry;
-    struct listnode *node;
     effect_param_t *p;
     int voffset;
     uint32_t *param;
     uint32_t *psize;
     void *val;
     uint32_t *vsize;
+    uint32_t preset;
     int ret = 0;
 
     if (!cmd_data || cmd_size < sizeof(effect_param_t) || !reply_data || !reply_size ||
@@ -232,13 +238,28 @@ static int eqdrc_fx_set_param(effect_handle_t self, uint32_t cmd_size, void *cmd
 
     switch (param[0]) {
     case EQDRC_PARAM_CURRENT_PRESET:
-        if (*vsize < sizeof(eqdrc->current_preset)) {
+        if (*vsize < sizeof(preset)) {
             ALOGE("%s: invalid current preset param size %d, expected %zu", __func__, *vsize,
-                  sizeof(eqdrc->current_preset));
+                  sizeof(preset));
             ret = -EINVAL;
             break;
         }
-        memcpy(&eqdrc->current_preset, val, sizeof(eqdrc->current_preset));
+        memcpy(&preset, val, sizeof(preset));
+
+        if (eqdrc->current_preset != preset) {
+            eqdrc->current_preset = preset;
+
+            if (profile_load(&eqdrc->profile, eqdrc->sampling_rate, eqdrc->out_channel_count,
+                             eqdrc->current_preset)) {
+                ALOGD("failed to load profile");
+                return -EINVAL;
+            }
+
+            algo_set_params(&eqdrc->algo, &eqdrc->profile);
+
+            eqdrc_sync_profile(eqdrc);
+        }
+
         break;
     case EQDRC_PARAM_PROPERTIES:
         if (*vsize < (sizeof(eqdrc->current_preset) + sizeof(eqdrc->profile))) {
@@ -256,18 +277,7 @@ static int eqdrc_fx_set_param(effect_handle_t self, uint32_t cmd_size, void *cmd
             profile_dump(&eqdrc->profile);
         }
 
-        pthread_mutex_lock(&eqdrc_list_lock);
-
-        /* Sync the common profile to other sessions if they prefer the custom preset. */
-        list_for_each(node, &eqdrc_list) {
-            entry = node_to_item(node, struct eqdrc, list);
-            if ((entry != eqdrc) && (entry->current_preset == EQDRC_PRESET_CUSTOM)) {
-                memcpy(&entry->profile, &((uint32_t *)val)[1], sizeof(entry->profile));
-                algo_set_params(&entry->algo, &entry->profile);
-            }
-        }
-
-        pthread_mutex_unlock(&eqdrc_list_lock);
+        eqdrc_sync_profile(eqdrc);
 
         break;
     default:
@@ -564,7 +574,7 @@ static int32_t eqdrc_create_effect(const effect_uuid_t *uuid, int32_t session_id
     eqdrc->id = session_id;
     eqdrc->io = io_id;
     eqdrc->num_presets = EQDRC_NUM_PRESET;
-    eqdrc->current_preset = 0;
+    eqdrc->current_preset = EQDRC_PRESET_CUSTOM;
 
     *interface = (effect_handle_t)&eqdrc->itfe;
 
