@@ -22,7 +22,7 @@
 #include <cutils/log.h>
 #include <libxml/parser.h>
 #include <libxml/tree.h>
-#include <rkaudio_aec_bf.h>
+#include <rkaudio_preprocess.h>
 #include "profile.h"
 #include "preprocess.h"
 
@@ -331,6 +331,44 @@ static int prop_get_eq_filter_bank(xmlNodePtr node, short coeff[5][13])
                  &coeff[i][5], &coeff[i][6], &coeff[i][7], &coeff[i][8], &coeff[i][9],
                  &coeff[i][10], &coeff[i][11], &coeff[i][12]);
     if (ret != 13) {
+        ALOGE("%s: invalid content %s", __func__, child->content);
+        return -EINVAL;
+    }
+
+    return 0;
+}
+
+static int prop_get_ainr_eq_frqs_hz(xmlNodePtr node, int para[11])
+{
+    xmlNodePtr child = node->children;
+    int ret;
+
+    if (!child || child->type != XML_TEXT_NODE || !child->content)
+        return -EINVAL;
+
+    ret = sscanf((const char *)child->content, "%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d",
+                 &para[0], &para[1], &para[2], &para[3], &para[4], &para[5], &para[6], &para[7],
+                 &para[8], &para[9], &para[10]);
+    if (ret != 11) {
+        ALOGE("%s: invalid content %s", __func__, child->content);
+        return -EINVAL;
+    }
+
+    return 0;
+}
+
+static int prop_get_ainr_eq_gains(xmlNodePtr node, float para[11])
+{
+    xmlNodePtr child = node->children;
+    int ret;
+
+    if (!child || child->type != XML_TEXT_NODE || !child->content)
+        return -EINVAL;
+
+    ret = sscanf((const char *)child->content, "%f,%f,%f,%f,%f,%f,%f,%f,%f,%f,%f",
+                 &para[0], &para[1], &para[2], &para[3], &para[4], &para[5], &para[6], &para[7],
+                 &para[8], &para[9], &para[10]);
+    if (ret != 11) {
         ALOGE("%s: invalid content %s", __func__, child->content);
         return -EINVAL;
     }
@@ -837,6 +875,73 @@ static int load_doa_config(xmlNodePtr node, void **param)
     return 0;
 }
 
+static int load_ainr_config(xmlNodePtr node, void **param)
+{
+    xmlNodePtr prop;
+    RKAinrParam *ainr;
+    const char *name;
+    int ret;
+
+    ainr = (RKAinrParam *)calloc(1, sizeof(*ainr));
+    if (!ainr)
+        return -ENOMEM;
+
+    *param = ainr;
+
+    prop = node->xmlChildrenNode;
+    while (prop) {
+        name = (const char *)prop->name;
+
+        if (!strcmp(name, "mode"))
+            ret = prop_get_short(prop, &ainr->mode);
+        else if (!strcmp(name, "datrs_optm"))
+            ret = prop_get_short(prop, &ainr->datrs_optm);
+        else if (!strcmp(name, "pregain"))
+            ret = prop_get_float(prop, &ainr->pregain);
+        else if (!strcmp(name, "mini_gain"))
+            ret = prop_get_float(prop, &ainr->mini_gain);
+        else if (!strcmp(name, "alpha1"))
+            ret = prop_get_float(prop, &ainr->alpha1);
+        else if (!strcmp(name, "alpha2"))
+            ret = prop_get_float(prop, &ainr->alpha2);
+        else if (!strcmp(name, "preserve1"))
+            ret = prop_get_float(prop, &ainr->preserve1);
+        else if (!strcmp(name, "preserve2"))
+            ret = prop_get_float(prop, &ainr->preserve2);
+        else if (!strcmp(name, "preserve3"))
+            ret = prop_get_float(prop, &ainr->preserve3);
+        else if (!strcmp(name, "preserve4"))
+            ret = prop_get_float(prop, &ainr->preserve4);
+        else if (!strcmp(name, "sfs_enable"))
+            ret = prop_get_short(prop, &ainr->sfs_enable);
+        else if (!strcmp(name, "Sup_Freq1"))
+            ret = prop_get_int(prop, &ainr->Sup_Freq1);
+        else if (!strcmp(name, "Sup_Freq2"))
+            ret = prop_get_int(prop, &ainr->Sup_Freq2);
+        else if (!strcmp(name, "Sup_Energy1"))
+            ret = prop_get_int(prop, &ainr->Sup_Energy1);
+        else if (!strcmp(name, "Sup_Energy2"))
+            ret = prop_get_int(prop, &ainr->Sup_Energy2);
+        else if (!strcmp(name, "eq_enable"))
+            ret = prop_get_short(prop, &ainr->eq_enable);
+        else if (!strcmp(name, "speech_eq"))
+            ret = prop_get_short(prop, &ainr->speech_eq);
+        else if (!strcmp(name, "eq_frqs_hz"))
+            ret = prop_get_ainr_eq_frqs_hz(prop, ainr->eq_frqs_hz);
+        else if (!strcmp(name, "eq_gains"))
+            ret = prop_get_ainr_eq_gains(prop, ainr->eq_gains);
+        else
+            ret = 0;
+
+        if (ret)
+            return ret;
+
+        prop = prop->next;
+    }
+
+    return 0;
+}
+
 static int load_aec_config(xmlNodePtr node, void **param)
 {
     xmlNodePtr prop;
@@ -925,6 +1030,8 @@ static int load_bf_config(xmlNodePtr node, void **param)
             ret = load_howl_config(prop, &bf->howl_para);
         else if (!strcmp(name, "doa"))
             ret = load_doa_config(prop, &bf->doa_para);
+        else if (!strcmp(name, "ainr"))
+            ret = load_ainr_config(prop, &bf->ainr_para);
         else
             ret = 0;
 
@@ -958,6 +1065,8 @@ static int load_rx_config(xmlNodePtr node, void **param)
             ret = load_anr_config(prop, &rx->anr_para);
         else if (!strcmp(name, "howl"))
             ret = load_howl_config(prop, &rx->howl_para);
+        else if (!strcmp(name, "agc"))
+            ret = load_agc_config(prop, &rx->agc_para);
         else
             ret = 0;
 
@@ -1048,6 +1157,7 @@ static void profile_dump_bf(struct profile *profile)
     RKaudioEqParam *eq;
     RKHOWLParam *howl;
     RKDOAParam *doa;
+    RKAinrParam *ainr;
     int i;
 
     bf = profile->param.bf_param;
@@ -1212,6 +1322,36 @@ static void profile_dump_bf(struct profile *profile)
         ALOGV("    lg_pitch_num: %d", doa->lg_pitch_num);
     }
 
+    ainr = bf->ainr_para;
+    if (ainr) {
+        ALOGV("  AINR:");
+        ALOGV("    mode: %d", ainr->mode);
+        ALOGV("    datrs_optm: %d", ainr->datrs_optm);
+        ALOGV("    pregain: %f", ainr->pregain);
+        ALOGV("    mini_gain: %f", ainr->mini_gain);
+        ALOGV("    alpha1: %f", ainr->alpha1);
+        ALOGV("    alpha2: %f", ainr->alpha2);
+        ALOGV("    preserve1: %f", ainr->preserve1);
+        ALOGV("    preserve2: %f", ainr->preserve2);
+        ALOGV("    preserve3: %f", ainr->preserve3);
+        ALOGV("    preserve4: %f", ainr->preserve4);
+        ALOGV("    sfs_enable: %d", ainr->sfs_enable);
+        ALOGV("    Sup_Freq1: %d", ainr->Sup_Freq1);
+        ALOGV("    Sup_Freq2: %d", ainr->Sup_Freq2);
+        ALOGV("    Sup_Energy1: %d", ainr->Sup_Energy1);
+        ALOGV("    Sup_Energy2: %d", ainr->Sup_Energy2);
+        ALOGV("    eq_enable: %d", ainr->eq_enable);
+        ALOGV("    speech_eq: %d", ainr->speech_eq);
+        ALOGV("    eq_frqs_hz: %d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d", ainr->eq_frqs_hz[0],
+              ainr->eq_frqs_hz[1], ainr->eq_frqs_hz[2], ainr->eq_frqs_hz[3], ainr->eq_frqs_hz[4],
+              ainr->eq_frqs_hz[5], ainr->eq_frqs_hz[6], ainr->eq_frqs_hz[7], ainr->eq_frqs_hz[8],
+              ainr->eq_frqs_hz[9], ainr->eq_frqs_hz[10]);
+        ALOGV("    eq_gains: %f,%f,%f,%f,%f,%f,%f,%f,%f,%f,%f", ainr->eq_gains[0],
+              ainr->eq_gains[1], ainr->eq_gains[2], ainr->eq_gains[3], ainr->eq_gains[4],
+              ainr->eq_gains[5], ainr->eq_gains[6], ainr->eq_gains[7], ainr->eq_gains[8],
+              ainr->eq_gains[9], ainr->eq_gains[10]);
+    }
+
     ALOGV("  WIND:");
 }
 
@@ -1220,6 +1360,7 @@ static void profile_dump_rx(struct profile *profile)
     RkaudioRxParam *rx;
     SKVANRParam *anr;
     RKHOWLParam *howl;
+    RKAGCParam *agc;
 
     rx = profile->param.rx_param;
     if (!rx)
@@ -1263,6 +1404,26 @@ static void profile_dump_rx(struct profile *profile)
     if (howl) {
         ALOGV("  HOWL:");
         ALOGV("    mode: %d", howl->howlMode);
+    }
+
+    agc = rx->agc_para;
+    if (agc) {
+        ALOGV("  AGC:");
+        ALOGV("    attack_time: %f", agc->attack_time);
+        ALOGV("    release_time: %f", agc->release_time);
+        ALOGV("    attenuate_time: %f", agc->attenuate_time);
+        ALOGV("    max_gain: %f", agc->max_gain);
+        ALOGV("    max_peak: %f", agc->max_peak);
+        ALOGV("    fLineGainDb: %f", agc->fLineGainDb);
+        ALOGV("    fRth0: %f", agc->fRth0);
+        ALOGV("    fRth1: %f", agc->fRth1);
+        ALOGV("    fRth2: %f", agc->fRth2);
+        ALOGV("    fRk0: %f", agc->fRk0);
+        ALOGV("    fRk1: %f", agc->fRk1);
+        ALOGV("    fRk2: %f", agc->fRk2);
+        ALOGV("    swSmL0: %d", agc->swSmL0);
+        ALOGV("    swSmL1: %d", agc->swSmL1);
+        ALOGV("    swSmL2: %d", agc->swSmL2);
     }
 }
 
@@ -1471,6 +1632,7 @@ void profile_release(struct profile *profile)
         SAFE_FREE(bf->eq_para)
         SAFE_FREE(bf->howl_para)
         SAFE_FREE(bf->doa_para)
+        SAFE_FREE(bf->ainr_para)
         free(bf);
     }
     profile->param.bf_param = NULL;
@@ -1479,6 +1641,7 @@ void profile_release(struct profile *profile)
     if (rx) {
         SAFE_FREE(rx->anr_para);
         SAFE_FREE(rx->howl_para);
+        SAFE_FREE(rx->agc_para);
         free(rx);
     }
     profile->param.rx_param = NULL;

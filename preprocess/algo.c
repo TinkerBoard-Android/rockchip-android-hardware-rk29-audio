@@ -21,7 +21,7 @@
 #include <cutils/log.h>
 #include <cutils/properties.h>
 #include <system/audio_effect.h>
-#include <rkaudio_aec_bf.h>
+#include <rkaudio_preprocess.h>
 #include "preprocess.h"
 #include "algo.h"
 
