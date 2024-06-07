@@ -160,6 +160,16 @@ struct dev_info
     int score;
 };
 
+struct mirror_dst {
+    char *dst_address;
+    struct listnode dst_list;
+};
+
+struct mirror_para {
+    char *src_address;
+    struct mirror_dst dst;
+};
+
 struct audio_device {
     struct audio_hw_device hw_device;
 
@@ -213,6 +223,8 @@ struct audio_device {
     struct listnode input_stream_list;
 
     struct voice voice;
+    struct mirror_para mirror_devices;
+    bool mirror_enable;
 };
 
 struct stream_out {
@@ -269,6 +281,7 @@ struct stream_out {
     int num_configs;
 
     const char *address;
+    char *mirror_dst_address[SND_OUT_SOUND_CARD_MAX];
     struct audio_gain gain_stage;
     float amplitude_ratio;
 };

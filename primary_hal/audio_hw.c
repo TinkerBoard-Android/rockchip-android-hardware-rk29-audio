@@ -80,6 +80,11 @@
 #define SAMPLECOUNT 441*5*2*2
 
 #define HDMI_BITSTREAM_BYPASS "ELD Bypass Switch"
+#define AUDIO_PARAMETER_MIRROR_SRC_ADDRESS "mirroring_src"
+#define AUDIO_PARAMETER_MIRROR_DST_ADDRESS "mirroring_dst"
+#define AUDIO_PARAMETER_MIRRORING "mirroring"
+#define AUDIO_MIRROR_DEVICE_BUS "bus1000_mirror_device"
+
 
 static struct pcm_config pcm_config = {
     .channels = 2,
@@ -1306,6 +1311,19 @@ static int start_output_stream(struct stream_out *out)
 #endif
 #endif
 
+    if (adev->mirror_enable && (strcmp(out->address, AUDIO_MIRROR_DEVICE_BUS) == 0)) {
+        out->num_configs = 0;
+        struct listnode *node;
+        list_for_each (node, &adev->mirror_devices.dst.dst_list) {
+            struct mirror_dst *dst = node_to_item(node, struct mirror_dst, dst_list);
+            if (dst && out->num_configs < AUDIO_PATCH_PORTS_MAX) {
+                out->devices[out->num_configs] = AUDIO_DEVICE_OUT_BUS;
+                out->mirror_dst_address[out->num_configs] = dst->dst_address;
+                out->num_configs++;
+            }
+        }
+    }
+
     if (out->num_configs == 0) {
         out->num_configs = 1;
         out->devices[0] = out->device;
@@ -1346,7 +1364,8 @@ static int start_output_stream(struct stream_out *out)
         if (out->devices[i] == AUDIO_DEVICE_OUT_SPEAKER ||
             out->devices[i] == AUDIO_DEVICE_OUT_WIRED_HEADSET ||
             out->devices[i] == AUDIO_DEVICE_OUT_WIRED_HEADPHONE ||
-            out->devices[i] == AUDIO_DEVICE_OUT_BUS) {
+            (out->devices[i] == AUDIO_DEVICE_OUT_BUS &&
+            strcmp(out->address, AUDIO_MIRROR_DEVICE_BUS) != 0)) {
             audio_devices_t route_device = out->devices[i];
             route_pcm_card_open(adev->dev_out[SND_OUT_SOUND_CARD_SPEAKER].card, getRouteFromDevice(route_device));
             if (out->address == NULL) {
@@ -1385,6 +1404,29 @@ static int start_output_stream(struct stream_out *out)
             ALOGD("%s: card = %d, device = 0x%x, addr: %s", __FUNCTION__, card, device, out->address);
             ret = open_pcm(card, device, (int)SND_OUT_SOUND_CARD_SPEAKER, out);
             if (ret < 0) return ret;
+        }
+
+        if (out->devices[i] == AUDIO_DEVICE_OUT_BUS &&
+            strcmp(out->address, AUDIO_MIRROR_DEVICE_BUS) == 0) {
+            if (out->mirror_dst_address[i]) {
+                if (strcmp(out->mirror_dst_address[i], "bus100_audio_zone_1") == 0) {
+                    card = 3;
+                    device = 5;
+                } else if (strcmp(out->mirror_dst_address[i], "bus200_audio_zone_2") == 0) {
+                    card = 3;
+                    device = 6;
+                } else if (strcmp(out->mirror_dst_address[i], "bus300_audio_zone_3") == 0) {
+                    card = 3;
+                    device = 7;
+                } else {
+                    card = 3;
+                    device = 0;
+                }
+                ALOGD("%s: config:%d, card = %d,  device = 0x%x, addr: %s, dst addr :%s",
+                    __FUNCTION__, i, card, device, out->address, out->mirror_dst_address[i]);
+                ret = open_pcm(card, device, (int)i, out);
+                if (ret < 0) return ret;
+            }
         }
 
         if (out->devices[i] == AUDIO_DEVICE_OUT_SPDIF) {
@@ -2067,6 +2109,106 @@ int out_dump(const struct audio_stream *stream, int fd)
     }
     return 0;
 }
+/*
+ * streams list management
+ */
+static void adev_add_address_to_list(
+    struct audio_device* adev, struct listnode* list, struct listnode* address_node) {
+    list_add_tail(list, address_node);
+}
+
+ int stream_get_mirror_dst(struct audio_device *dev, const char *str) {
+
+    char delimiter[2] = ",";
+    char *copy = strdup(str);
+    char *temp;
+
+    char *token = strtok_r(copy, delimiter, &temp);
+    while (token != NULL) {
+        struct mirror_dst *node = (struct mirror_dst *)malloc(sizeof(struct mirror_dst));
+        if (node == NULL) {
+            return-ENOMEM;
+        }
+        node->dst_address = strdup(token);
+        adev_add_address_to_list(dev, &dev->mirror_devices.dst.dst_list, &node->dst_list);
+        if (node->dst_address == NULL) {
+            return-ENOMEM;
+        }
+        token = strtok_r(NULL, delimiter, &temp);
+    }
+
+    free(copy);
+    return 0;
+}
+
+static int stream_free_mirror_paramters(struct audio_device *adev) {
+    int ret = 0;
+
+    if (adev->mirror_devices.src_address) {
+        free(adev->mirror_devices.src_address);
+        adev->mirror_devices.src_address = NULL;
+    }
+
+    struct listnode *current_node, *next_node;
+    list_for_each_safe (current_node, next_node, &adev->mirror_devices.dst.dst_list) {
+        list_remove(current_node);
+        if (current_node) {
+            struct mirror_dst *dst = node_to_item(current_node, struct mirror_dst, dst_list);
+            free(dst->dst_address);
+            free(dst);
+        }
+    }
+    return ret;
+}
+
+
+static int stream_get_mirror_paramters(struct audio_device *adev, const char *kvpairs) {
+    struct str_parms *parms;
+    char value[256];
+    int ret = 0;
+    int status = 0;
+    unsigned int val;
+
+    ALOGD("%s: kvpairs = %s", __func__, kvpairs);
+
+    parms = str_parms_create_str(kvpairs);
+    //get mirror on/off
+    ret = str_parms_get_str(parms, AUDIO_PARAMETER_MIRRORING,
+                            value, sizeof(value));
+
+    if (strcmp(value, "off") == 0) {
+        adev->mirror_enable = false;
+        stream_free_mirror_paramters(adev);
+        return ret;
+    }
+
+    //get mirror src
+    ret = str_parms_get_str(parms, AUDIO_PARAMETER_MIRROR_SRC_ADDRESS,
+                            value, sizeof(value));
+    if (ret < 0) {
+        return ret;
+    }
+
+    if (adev->mirror_devices.src_address && (strcmp(value, adev->mirror_devices.src_address) == 0)) {
+        ALOGD("src address :%s is current mirrored ", adev->mirror_devices.src_address);
+        return ret;
+    }
+    adev->mirror_devices.src_address = calloc(strlen(value) + 1, sizeof(char));
+    strncpy((char *)adev->mirror_devices.src_address, value, strlen(value));
+
+    //get mirror dst
+    ret = str_parms_get_str(parms, AUDIO_PARAMETER_MIRROR_DST_ADDRESS,
+                            value, sizeof(value));
+
+    if (ret <= 0) {
+        return ret;
+    }
+    stream_get_mirror_dst(adev, value);
+    adev->mirror_enable = true;
+
+    return 0;
+}
+
 /**
  * @brief out_set_parameters
  *
@@ -3861,7 +4003,7 @@ static int adev_set_parameters(struct audio_hw_device *dev, const char *kvpairs)
     ret = str_parms_get_str(parms, AUDIO_PARAMETER_KEY_SCREEN_STATE, // screen_state
                             value, sizeof(value));
     if (ret >= 0) {
-        if(strcmp(value,"on") == 0){
+        if(strcmp(value,"on") == 0) {
             adev->screenOff = false;
         } else if(strcmp(value,"off") == 0){
             adev->screenOff = true;
@@ -3875,6 +4017,11 @@ static int adev_set_parameters(struct audio_hw_device *dev, const char *kvpairs)
 
     }
 #endif
+
+    ret = stream_get_mirror_paramters(adev, kvpairs);
+    if (ret >= 0) {
+        ALOGD("get mirror parameter success");
+    }
 
     ret = str_parms_get_str(parms, AUDIO_PARAMETER_KEY_BT_SCO_WB, value, sizeof(value));
     if (ret >= 0) {
@@ -4673,6 +4820,9 @@ static int adev_open(const hw_module_t* module, const char* name,
     // Initialize the bus address to output stream map
     adev->out_bus_stream_map = hashmapCreate(10, str_hash_fn, str_eq);
 
+    list_init(&adev->mirror_devices.dst.dst_list);
+    adev->mirror_devices.src_address = NULL;
+    adev->mirror_enable = false;
     //adev->ar = audio_route_init(MIXER_CARD, NULL);
     //route_init();
     /* adev->cur_route_id initial value is 0 and such that first device
