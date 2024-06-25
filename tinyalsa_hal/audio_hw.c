@@ -2766,6 +2766,7 @@ static ssize_t out_write(struct audio_stream_out *stream, const void* buffer,
     size_t newbytes = bytes * 2;
     int i,card;
     uint64_t startTime = 0, endTime, cost;
+    struct pcm *pcm_handle = NULL;
 
     if (adev->mode == AUDIO_MODE_IN_CALL) {
         if (voice_is_in_call(adev))
@@ -2814,10 +2815,23 @@ false_alarm:
     }
 #endif
 
-    /* Write to all active PCMs */
-    if (is_type_in_outdevices(out, AUDIO_DEVICE_OUT_AUX_DIGITAL) && is_bitstream(out)) {
-        ret = bitstream_write_data(out, (void*)buffer, bytes);
-        if(ret < 0) {
+    if (is_bitstream(out)) {
+        ret = -1;
+        /** bistream over hdmi, translate IEC61937 to IEC60958 */
+        if (is_type_in_outdevices(out, AUDIO_DEVICE_OUT_AUX_DIGITAL)) {
+            ret = bitstream_write_data(out, (void*)buffer, bytes);
+            if(ret < 0) {
+                goto exit;
+            }
+        } else if (is_type_in_outdevices(out, AUDIO_DEVICE_OUT_SPDIF)) {
+            /** bistream over spdif, write IEC61937 datas direct */
+            pcm_handle = out->pcm[SND_OUT_SOUND_CARD_SPDIF];
+            if (pcm_handle != NULL) {
+                ret = pcm_write(pcm_handle, (void *)buffer, bytes);
+            }
+        }
+
+        if (ret != 0) {
             goto exit;
         }
     } else {
