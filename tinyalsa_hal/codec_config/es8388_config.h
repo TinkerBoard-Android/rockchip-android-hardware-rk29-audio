@@ -189,6 +189,14 @@ const struct config_control es8388_bluetooth_sco_mic_capture_controls[] = {
 
 const struct config_control es8388_playback_off_controls[] = {
     {
+        .ctl_name = "spk switch",
+        .int_val = {off},
+    },
+    {
+        .ctl_name = "hp switch",
+        .int_val = {off},
+    },
+    {
         .ctl_name = "Left Mixer Left Playback Switch",
         .int_val = {off},
     },

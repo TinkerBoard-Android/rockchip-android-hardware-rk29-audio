@@ -26,6 +26,7 @@ commonSrcFiles := \
    voice_preprocess.c \
    audio_hw_hdmi.c \
    denoise/rkdenoise.c \
+   effects.c \
    voice/device.c \
    voice/stream.c \
    voice/session.c \
@@ -33,9 +34,6 @@ commonSrcFiles := \
    voice/effect.c \
    voice/profile.c
 
-ifeq ($(strip $(BOARD_USE_AUDIO_EQDRC)),true)
-commonSrcFiles += voice_eq_preprocess.c
-endif
 commonCIncludes := \
    $(call include-path-for, audio-utils) \
    $(call include-path-for, audio-route) \
@@ -54,13 +52,6 @@ ifeq ($(strip $(BOARD_SUPPORT_MULTIAUDIO)), true)
 endif
 ifeq ($(strip $(BOARD_USE_AUDIO_3A)),true)
     commonCFlags += -DAUDIO_3A
-endif
-ifeq ($(strip $(BOARD_USE_AUDIO_EQDRC)),true)
-$(shell mkdir -p $(TARGET_OUT_VENDOR)/etc/)
-$(shell mkdir -p $(TARGET_OUT_VENDOR)/lib/)
-$(shell cp -rf $(LOCAL_PATH)/res/*.bin $(TARGET_OUT_VENDOR)/etc/)
-$(shell cp -rf $(LOCAL_PATH)/res/libRK_AudioProcess.so $(TARGET_OUT_VENDOR)/lib/)
-commonCFlags += -DAUDIO_EQDRC
 endif
 ifeq ($(strip $(TARGET_BOARD_PLATFORM)),rk3368)
     commonCFlags += -DRK3368

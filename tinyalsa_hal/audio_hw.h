@@ -69,12 +69,10 @@
 
 #include "voice_preprocess.h"
 #include "audio_hw_hdmi.h"
-#ifdef AUDIO_EQDRC
-#include "voice_eq_preprocess.h"
-#endif
 #include "denoise/rkdenoise.h"
 #include "bitstream/audio_bitstream_manager.h"
 #include "voice/voice.h"
+#include "effects.h"
 #include <cutils/list.h>
 
 #define AUDIO_HAL_VERSION "ALSA Audio Version: V1.1.0"
@@ -177,9 +175,6 @@ struct audio_device {
 #ifdef AUDIO_3A
     rk_process_api* voice_api;
 #endif
-#ifdef AUDIO_EQDRC
-    rk_eq_drc_api *eq_drc_api;
-#endif
 
     /*
      * hh@rock-chips.com
@@ -258,6 +253,8 @@ struct stream_out {
     struct listnode list_node;
     audio_devices_t devices[AUDIO_PATCH_PORTS_MAX];
     int num_configs;
+
+    struct listnode effects;
 };
 
 struct stream_in {
@@ -296,6 +293,8 @@ struct stream_in {
     audio_io_handle_t handle; // Unique identifier for a stream
     audio_patch_handle_t patch_handle; // Patch handle for this stream
     struct listnode list_node;
+
+    struct listnode effects;
 };
 
 #define STRING_TO_ENUM(string) { #string, string }

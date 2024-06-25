@@ -422,7 +422,7 @@ int set_controls(struct mixer *mixer, const struct config_control *ctls, const u
         if (!ctl) {
             ALOGE_IF(route_table != &default_config_table, "set_controls() Can not get ctl : %s", ctls[i].ctl_name);
             ALOGV_IF(route_table == &default_config_table, "set_controls() Can not get ctl : %s", ctls[i].ctl_name);
-            return -EINVAL;
+            continue;
         }
 
         if (ctl->info->type != SNDRV_CTL_ELEM_TYPE_BOOLEAN &&

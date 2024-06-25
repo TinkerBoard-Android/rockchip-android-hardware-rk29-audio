@@ -76,6 +76,9 @@
 
 #define HDMI_BITSTREAM_BYPASS "ELD Bypass Switch"
 
+#define PCM_CAPTURE_CHANNELS 2
+// #define PCM_REFERENCE_CHANNELS 2
+
 static struct pcm_config pcm_config = {
     .channels = 2,
     .rate = 48000,
@@ -85,7 +88,11 @@ static struct pcm_config pcm_config = {
 };
 
 static struct pcm_config pcm_config_in = {
-    .channels = 2,
+#if PCM_REFERENCE_CHANNELS
+    .channels = PCM_CAPTURE_CHANNELS + PCM_REFERENCE_CHANNELS,
+#else
+    .channels = PCM_CAPTURE_CHANNELS,
+#endif
     .rate = 48000,
     .period_size = 480,   // 10ms
     .period_count = 4,
@@ -621,6 +628,7 @@ struct dev_proc_info SPEAKER_OUT_NAME[] = /* add codes& dai name here*/
     {"rockchiprt5640c", "rt5640-aif1",},
     {"rockchiprt5670c", NULL,},
     {"rockchiprt5672c", NULL,},
+    {"rockchipaw882xx", NULL,},
     {"rk3528acodec",    NULL},
     {NULL, NULL}, /* Note! Must end with NULL, else will cause crash */
 };
@@ -685,6 +693,7 @@ struct dev_proc_info MIC_IN_NAME[] =
     {"rockchiprt5640c", NULL,},
     {"rockchiprt5670c", NULL,},
     {"rockchiprt5672c", NULL,},
+    {"rockchippdmmica", NULL},
     {NULL, NULL}, /* Note! Must end with NULL, else will cause crash */
 };
 
@@ -1000,6 +1009,53 @@ static void read_out_sound_card(struct stream_out *out)
     return ;
 }
 
+
+#ifdef PRIMARY_HAL
+/*
+ * check whether hdmi/dp sound card registered or not
+ */
+static bool check_out_card_registered(struct dev_proc_info *info)
+{
+    bool ret = false;
+    int card = 0;
+    char str[32];
+    char id[20];
+    size_t len;
+    FILE* file = NULL;
+    struct dev_info devInfo = {
+        .id = NULL,
+        .card = (int)SND_OUT_SOUND_CARD_UNKNOWN,
+        .device = 0,
+        .score = 90,
+    };
+
+    for (card = 0; card < SNDRV_CARDS; card++) {
+        sprintf(str, "proc/asound/card%d/id", card);
+        if (access(str, 0)) {
+            continue;
+        }
+        file = fopen(str, "r");
+        if (!file) {
+            ALOGD("Could reading %s property", str);
+            continue;
+        }
+        len = fread(id, sizeof(char), sizeof(id)/sizeof(char), file);
+        fclose(file);
+        if (len == 0 || len > sizeof(id)/sizeof(char))
+            continue;
+        if (id[len - 1] == '\n') {
+            len--;
+            id[len] = '\0';
+        }
+        ALOGD("card%d id:%s", card, id);
+        ret = get_specified_out_dev(&devInfo, card, id, info);
+        if (ret)
+            break;
+    }
+    return ret;
+}
+#endif
+
 /*
  * get sound card infor by parser node: /proc/asound/cards
  * the sound card number is not always the same value
@@ -1250,35 +1306,6 @@ static int open_pcm(int card, int device, int index, struct stream_out *out)
     return 0;
 }
 
-#ifdef AUDIO_EQDRC
-int rk_eq_drc_init(struct audio_device *adev, struct stream_out *out)
-{
-    char param[100];
-    unsigned long frame_size = ((out->config.channels *
-                                pcm_format_to_bits(out->config.format))/8);
-    sprintf(param, "/data/cfg/eq_bin/Para_%dHz_%dch.bin",
-            out->config.rate, out->config.channels);
-    ALOGD("step 1-%s access :%d frame_size:%d", param,access(param, 0),frame_size);
-    if(access(param, 0)) {
-        sprintf(param, "/vendor/etc/Para_%dHz_%dch.bin",
-                out->config.rate, out->config.channels);
-    }
-    ALOGD("step 2-%s access :%d", param,access(param, 0));
-    if (!access(param, 0)) {
-        ALOGD("creating rk eq_drc para file %s period size %d",
-                                param, out->config.period_size);
-        adev->eq_drc_api = rk_eq_drc_create(param, out->config.period_size, frame_size);
-        if (adev->eq_drc_api == NULL) {
-            ALOGE("crate rk eq_drc failed!");
-        }
-        ALOGD("rk eq_drc created %x", adev->eq_drc_api);
-    } else {
-        ALOGD("param %s do not exist, eq_drc created fail", param);
-    }
-     return 0;
-}
-#endif
-
 /**
  * @brief start_output_stream
  * must be called with hw device outputs list, output stream, and hw device mutexes locked
@@ -1424,14 +1451,6 @@ static int start_output_stream(struct stream_out *out)
     adev->out_device |= out->device;
     out_dump((const struct audio_stream *)out, 0);
     ALOGD("%s:%d, out = %p",__FUNCTION__,__LINE__,out);
-#ifdef AUDIO_EQDRC
-    if((adev->eq_drc_api == NULL) && (is_bitstream(out) == false) &&
-        (out->devices[0] == AUDIO_DEVICE_OUT_SPEAKER)) {
-        rk_eq_drc_init(adev, out);
-    }
-    if(adev->eq_drc_api)
-        adev->eq_drc_api->start_record();
-#endif
     return 0;
 }
 
@@ -1490,6 +1509,13 @@ static int get_next_buffer(struct resampler_buffer_provider *buffer_provider,
             rkdenoise_process(in->mDenioseState, (void*)in->buffer, size, (void*)in->buffer);
         }
 #endif
+        /*
+         * NOTE: We assume the input and output buffer can be overlapped
+         * in all effects, and the frame count is assinged to the period size
+         * before the resampler.
+         */
+        audio_effect_process(&in->effects, (void *)in->buffer, (void *)in->buffer,
+                             in->config->period_size);
         //fwrite(in->buffer,pcm_frames_to_bytes(in->pcm,pcm_get_buffer_size(in->pcm)),1,in_debug);
         in->frames_in = in->config->period_size;
 
@@ -1620,6 +1646,50 @@ int create_resampler_helper(struct stream_in *in, uint32_t in_rate)
     return ret;
 }
 
+static void config_input_effects(struct stream_in *in)
+{
+    effect_config_t config;
+    int count = audio_effect_count(&in->effects);
+    uint16_t mask = (EFFECT_CONFIG_SMP_RATE | EFFECT_CONFIG_CHANNELS | EFFECT_CONFIG_FORMAT |
+                     EFFECT_CONFIG_ACC_MODE);
+
+    memset(&config, 0, sizeof(config));
+    config.inputCfg.samplingRate = in->config->rate;
+    config.inputCfg.channels = audio_channel_in_mask_from_count(PCM_CAPTURE_CHANNELS);
+    config.inputCfg.format = AUDIO_FORMAT_PCM_16_BIT;
+    config.inputCfg.accessMode = EFFECT_BUFFER_ACCESS_READ;
+    config.inputCfg.mask = mask;
+
+    config.outputCfg.samplingRate = in->config->rate;
+    config.outputCfg.channels = audio_channel_in_mask_from_count(PCM_CAPTURE_CHANNELS);
+    config.outputCfg.format = AUDIO_FORMAT_PCM_16_BIT;
+    config.outputCfg.accessMode = count > 1 ?
+                                  EFFECT_BUFFER_ACCESS_ACCUMULATE :
+                                  EFFECT_BUFFER_ACCESS_WRITE;
+    config.outputCfg.mask = mask;
+
+    audio_effect_set_config(&in->effects, &config);
+
+#if PCM_REFERENCE_CHANNELS
+    memset(&config, 0, sizeof(config));
+    config.inputCfg.samplingRate = in->config->rate;
+    config.inputCfg.channels = audio_channel_in_mask_from_count(PCM_REFERENCE_CHANNELS);
+    config.inputCfg.format = AUDIO_FORMAT_PCM_16_BIT;
+    config.inputCfg.accessMode = EFFECT_BUFFER_ACCESS_READ;
+    config.inputCfg.mask = mask;
+
+    config.outputCfg.samplingRate = in->config->rate;
+    config.outputCfg.channels = audio_channel_in_mask_from_count(PCM_REFERENCE_CHANNELS);
+    config.outputCfg.format = AUDIO_FORMAT_PCM_16_BIT;
+    config.outputCfg.accessMode = count > 1 ?
+                                  EFFECT_BUFFER_ACCESS_ACCUMULATE :
+                                  EFFECT_BUFFER_ACCESS_WRITE;
+    config.outputCfg.mask = mask;
+
+    audio_effect_set_config_reverse(&in->effects, &config);
+#endif
+}
+
 /**
  * @brief start_input_stream
  * must be called with input stream and hw device mutexes locked
@@ -1739,6 +1809,30 @@ static int start_input_stream(struct stream_in *in)
     in->ramp_frames = (CAPTURE_START_RAMP_MS * in->requested_rate) / 1000;
     in->ramp_step = (uint16_t)(USHRT_MAX / in->ramp_frames);
     in->ramp_vol = 0;;
+
+    /* NOTE: The following diagram shows the input stream process procedure.
+     *
+     *  Audioflinger             HAL
+     * +------------+           +------------+
+     * |            |           |            |
+     * | Input      | [yhz,ych] | resampler  | [xhz,xch]
+     * | Thread     *<==========* (optional) *<========== PCM
+     * |            |           |            |
+     * +------------+           +------------+
+     *
+     * The audioflinger set the sampling rate and number of channels to all effects
+     * (yhz, ych) before creating an input stream.
+     *
+     * Because we fixed the sampling rate to 48000/44100 Hz, and the frame count
+     * to 5/10/16 ms, and some rockchip audio effect algorithms specify a fixed
+     * frame count for a sampling rate, i.e. AEC BF processing prefers 10/16ms,
+     * so we need to process all effects in get_next_buffer() in the case of
+     * resampling or non-resampling routine.
+     *
+     * And we need to set the sampling rate and number of channels before
+     * resampling, i.e. Set sampling rate to xhz, number of channels to xch.
+     */
+    config_input_effects(in);
 
     in_dump((const struct audio_stream *)in, 0);
 
@@ -1977,6 +2071,8 @@ static void do_out_standby(struct stream_out *out)
 
     ALOGD("%s,out = %p,device = 0x%x, standby = %d",__FUNCTION__,out,out->device,out->standby);
     if (!out->standby) {
+        route_pcm_close(PLAYBACK_OFF_ROUTE);
+        ALOGD("close device");
         for (i = 0; i < SND_OUT_SOUND_CARD_MAX; i++) {
             if (out->pcm[i]) {
                 pcm_close(out->pcm[i]);
@@ -2001,13 +2097,7 @@ static void do_out_standby(struct stream_out *out)
             adev->voice_api->flush();
         }
 #endif
-        route_pcm_close(PLAYBACK_OFF_ROUTE);
-        ALOGD("close device");
 
-#ifdef AUDIO_EQDRC
-        if(adev->eq_drc_api)
-            adev->eq_drc_api->stop_record();
-#endif
         /* Skip resetting the mixer if no output device is active */
         if (adev->out_device) {
             route_pcm_open(getRouteFromDevice(adev->out_device));
@@ -2712,12 +2802,6 @@ false_alarm:
         goto exit;
     }
 
-#ifdef AUDIO_EQDRC
-    if (adev->eq_drc_api != NULL) {
-        adev->eq_drc_api->rk_eq_drc_process(buffer, buffer,
-                                        bytes, 2, pcm_format_to_bits(out->config.format));
-    }
-#endif
 
 #ifdef AUDIO_3A
     if (adev->voice_api != NULL) {
@@ -2741,6 +2825,16 @@ false_alarm:
             if(out->device == AUDIO_DEVICE_OUT_AUX_DIGITAL) {
                 out_multi_pcm_process(out, buffer, bytes);
             }
+        } else {
+            /*
+             * NOTE: We have not supported effects for bitstream and multi-channel
+             * (more than 2 channels) stream of HDMI/SPDIF.
+             *
+             * We assume the input and output buffer can be overlapped
+             * in all effects, and the frame count is assinged in get_buffer_size().
+             */
+            audio_effect_process(&out->effects, (void *)buffer, (void *)buffer,
+                                 out->config.period_size);
         }
 
         out_mute_data(out,(void*)buffer,bytes);
@@ -2859,6 +2953,14 @@ static int out_get_render_position(const struct audio_stream_out *stream,
  */
 static int out_add_audio_effect(const struct audio_stream *stream, effect_handle_t effect)
 {
+    struct stream_out *out = (struct stream_out *)stream;
+
+    ALOGD("%s: effect %p", __func__, effect);
+
+    pthread_mutex_lock(&out->lock);
+    audio_effect_add(&out->effects, effect);
+    pthread_mutex_unlock(&out->lock);
+
     return 0;
 }
 
@@ -2872,6 +2974,14 @@ static int out_add_audio_effect(const struct audio_stream *stream, effect_handle
  */
 static int out_remove_audio_effect(const struct audio_stream *stream, effect_handle_t effect)
 {
+    struct stream_out *out = (struct stream_out *)stream;
+
+    ALOGD("%s: effect %p", __func__, effect);
+
+    pthread_mutex_lock(&out->lock);
+    audio_effect_remove(&out->effects, effect);
+    pthread_mutex_unlock(&out->lock);
+
     return 0;
 }
 
@@ -3255,7 +3365,9 @@ static ssize_t in_read(struct audio_stream_in *stream, void* buffer,
         if(rate != in->config->rate){
             ALOGD("HDMI-In: rate is changed: %d -> %d, restart input stream",
                     in->config->rate, rate);
+            pthread_mutex_lock(&in->lock);
             do_in_standby(in);
+            pthread_mutex_unlock(&in->lock);
         }
     }
     /*
@@ -3354,16 +3466,12 @@ static int in_add_audio_effect(const struct audio_stream *stream,
                                effect_handle_t effect)
 {
     struct stream_in *in = (struct stream_in *)stream;
-    effect_descriptor_t descr;
-    if ((*effect)->get_descriptor(effect, &descr) == 0) {
 
-        pthread_mutex_lock(&in->lock);
-        pthread_mutex_lock(&in->dev->lock);
+    ALOGD("%s: effect %p", __func__, effect);
 
-
-        pthread_mutex_unlock(&in->dev->lock);
-        pthread_mutex_unlock(&in->lock);
-    }
+    pthread_mutex_lock(&in->lock);
+    audio_effect_add(&in->effects, effect);
+    pthread_mutex_unlock(&in->lock);
 
     return 0;
 }
@@ -3380,16 +3488,12 @@ static int in_remove_audio_effect(const struct audio_stream *stream,
                                   effect_handle_t effect)
 {
     struct stream_in *in = (struct stream_in *)stream;
-    effect_descriptor_t descr;
-    if ((*effect)->get_descriptor(effect, &descr) == 0) {
 
-        pthread_mutex_lock(&in->lock);
-        pthread_mutex_lock(&in->dev->lock);
+    ALOGD("%s: effect %p", __func__, effect);
 
-
-        pthread_mutex_unlock(&in->dev->lock);
-        pthread_mutex_unlock(&in->lock);
-    }
+    pthread_mutex_lock(&in->lock);
+    audio_effect_remove(&in->effects, effect);
+    pthread_mutex_unlock(&in->lock);
 
     return 0;
 }
@@ -3417,7 +3521,7 @@ static int adev_get_microphones(const struct audio_hw_device *dev,
         actual_mic_count++;
     }while(++card_no);
 
-    mic_array->device = -2147483644;
+    mic_array->device = AUDIO_DEVICE_IN_BUILTIN_MIC;
     strcpy(mic_array->address,address);
 
     ALOGD("%s,get capture mic actual_mic_count =%zu", __func__, actual_mic_count);
@@ -3449,7 +3553,7 @@ static int in_get_capture_position(const struct audio_stream_in *stream,
             *frames = in->frames_read + avail;
             *time = timestamp.tv_sec * 1000000000LL + timestamp.tv_nsec;
             ret = 0;
-            ALOGD("Pos: %" PRId64 " %" PRId64, *time, *frames);
+            ALOGV("Pos: %" PRId64 " %" PRId64, *time, *frames);
         }
     }
 exit:
@@ -3765,6 +3869,7 @@ static int adev_open_output_stream(struct audio_hw_device *dev,
     adev->outputs[type] = out;
     pthread_mutex_unlock(&adev->lock_outputs);
     adev_add_stream_to_list(out->dev, &out->dev->output_stream_list, &out->list_node);
+    list_init(&out->effects);
     *stream_out = &out->stream;
 
     return 0;
@@ -3810,14 +3915,6 @@ static void adev_close_output_stream(struct audio_hw_device *dev,
     }
 
     pthread_mutex_unlock(&adev->lock_outputs);
-
-#ifdef AUDIO_EQDRC
-    if (adev->eq_drc_api != NULL) {
-        rk_eq_drc_destory();
-        adev->eq_drc_api = NULL;
-    }
-#endif
-
     free(stream);
 }
 
@@ -3956,12 +4053,49 @@ static char * adev_get_parameters(const struct audio_hw_device *dev,
     struct str_parms *parms = str_parms_create_str(keys);
     struct str_parms *reply = str_parms_create();
     char *str = NULL;
+
     ALOGD("%s: keys = %s",__FUNCTION__,keys);
     if (str_parms_has_key(parms, "ec_supported")) {
         str_parms_destroy(parms);
         parms = str_parms_create_str("ec_supported=yes");
         str = str_parms_to_str(parms);
-    } else if (get_support_bitstream_formats(parms,reply) == 0) {
+    }
+#ifdef PRIMARY_HAL
+    else if (str_parms_has_key(parms, "hdmi0_registered")) {
+        str_parms_destroy(parms);
+        if (check_out_card_registered(HDMI_OUT_NAME)) {
+            parms = str_parms_create_str("hdmi0_registered=1");
+        } else {
+            parms = str_parms_create_str("hdmi0_registered=0");
+        }
+        str = str_parms_to_str(parms);
+    } else if (str_parms_has_key(parms, "hdmi1_registered")) {
+        str_parms_destroy(parms);
+        if (check_out_card_registered(HDMI_1_OUT_NAME)) {
+            parms = str_parms_create_str("hdmi1_registered=1");
+        } else {
+            parms = str_parms_create_str("hdmi1_registered=0");
+        }
+        str = str_parms_to_str(parms);
+    } else if (str_parms_has_key(parms, "dp0_registered")) {
+        str_parms_destroy(parms);
+        if (check_out_card_registered(SPDIF_OUT_NAME)) {
+            parms = str_parms_create_str("dp0_registered=1");
+        } else {
+            parms = str_parms_create_str("dp0_registered=0");
+        }
+        str = str_parms_to_str(parms);
+    } else if (str_parms_has_key(parms, "dp1_registered")) {
+        str_parms_destroy(parms);
+        if (check_out_card_registered(SPDIF_1_OUT_NAME)) {
+            parms = str_parms_create_str("dp1_registered=1");
+        } else {
+            parms = str_parms_create_str("dp1_registered=0");
+        }
+        str = str_parms_to_str(parms);
+    }
+#endif
+    else if (get_support_bitstream_formats(parms,reply) == 0) {
         str = str_parms_to_str(reply);
     } else {
         str = strdup("");
@@ -4241,6 +4375,7 @@ static int adev_open_input_stream(struct audio_hw_device *dev,
 
 out:
     adev_add_stream_to_list(in->dev, &in->dev->input_stream_list, &in->list_node);
+    list_init(&in->effects);
     *stream_in = &in->stream;
     return 0;
 err_resampler:
@@ -4615,9 +4750,6 @@ static int adev_open(const hw_module_t* module, const char* name,
     //route_init();
     /* adev->cur_route_id initial value is 0 and such that first device
      * selection is always applied by select_devices() */
-#ifdef AUDIO_EQDRC
-    adev->eq_drc_api = NULL;
-#endif
     *device = &adev->hw_device.common;
 
     adev->bt_wb_speech_enabled = false;
