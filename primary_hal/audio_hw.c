@@ -1354,31 +1354,31 @@ static int start_output_stream(struct stream_out *out)
                 device = adev->dev_out[SND_OUT_SOUND_CARD_SPEAKER].device;
             } else {
                 if (strcmp(out->address, "bus0_media_out") == 0) {
-                    card = 3;
+                    card = 103;
                     device = 0;
                 } else if (strcmp(out->address, "bus1_navigation_out") == 0) {
-                     card = 3;
+                     card = 103;
                      device = 1;
                 } else if (strcmp(out->address, "bus2_voice_command_out") == 0) {
-                     card = 3;
+                     card = 103;
                      device = 2;
                 } else if (strcmp(out->address, "bus4_call_out") == 0) {
-                     card = 3;
+                     card = 103;
                      device = 3;
                 } else if (strcmp(out->address, "bus6_notification_out") == 0) {
-                     card = 3;
+                     card = 103;
                      device = 4;
                 } else if (strcmp(out->address, "bus100_audio_zone_1") == 0) {
-                    card = 3;
+                    card = 103;
                     device = 5;
                 } else if (strcmp(out->address, "bus200_audio_zone_2") == 0) {
-                    card = 3;
+                    card = 103;
                     device = 6;
                 } else if (strcmp(out->address, "bus300_audio_zone_3") == 0) {
-                    card = 3;
+                    card = 103;
                     device = 7;
                 } else {
-                    card = 3;
+                    card = 103;
                     device = 0;
                 }
             }
