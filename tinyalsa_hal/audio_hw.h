@@ -255,8 +255,8 @@ struct stream_out {
     struct listnode list_node;
     audio_devices_t devices[AUDIO_PATCH_PORTS_MAX];
     int num_configs;
-
     struct listnode effects;
+    bool  playback_started;
 };
 
 struct stream_in {
@@ -296,8 +296,8 @@ struct stream_in {
     audio_io_handle_t handle; // Unique identifier for a stream
     audio_patch_handle_t patch_handle; // Patch handle for this stream
     struct listnode list_node;
-
     struct listnode effects;
+    bool capture_started;
 };
 
 #define STRING_TO_ENUM(string) { #string, string }
