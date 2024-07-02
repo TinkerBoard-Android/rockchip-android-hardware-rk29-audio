@@ -250,6 +250,8 @@ struct stream_out {
     bool  snd_reopen;
     bool  use_default_config;
     float volume[2];
+    float volumeInc[2];
+    float prevVolume[2];
 
     audio_io_handle_t handle; // Unique identifier for a stream
     audio_patch_handle_t patch_handle; // Patch handle for this stream

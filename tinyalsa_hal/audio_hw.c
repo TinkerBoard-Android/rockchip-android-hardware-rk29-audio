@@ -2359,6 +2359,24 @@ static uint32_t out_get_latency(const struct audio_stream_out *stream)
            out->config.rate;
 }
 
+
+static void set_volumeRamp(struct stream_out *out, int period, float left, float right)
+{
+    float v[2] = {left, right};
+
+    for (int i = 0; i < 2; i ++) {
+        if (out->volume[i] != v[i]) {
+            out->volume[i] = v[i];
+            float d = v[i] - out->prevVolume[i];
+            float volInc = d / period;
+            out->volumeInc[i] = volInc;
+            if (volInc == 0) {
+                out->prevVolume[i] = v[i];
+            }
+            ALOGD("out_set_volume %d vol:%f, volInc:%f", i, out->volume[i], out->volumeInc[i]);
+        }
+    }
+}
 /**
  * @brief out_set_volume
  *
@@ -2373,9 +2391,8 @@ static int out_set_volume(struct audio_stream_out *stream, float left,
 {
     struct stream_out *out = (struct stream_out *)stream;
     struct audio_device *adev = out->dev;
-    out->volume[0] = left;
-    out->volume[1] = right;
-    ALOGD("vol:%f", left);
+
+    set_volumeRamp(out, out->config.period_size ? out->config.period_size : 480, left, right);
     /* The mutex lock is not needed, because the client
      * is not allowed to close the stream concurrently with this API
      *  pthread_mutex_lock(&adev->lock_outputs);
@@ -2605,9 +2622,10 @@ static void out_pcm_volume_process(struct stream_out *out, void *buffer, size_t 
     }
 
     int16_t *pcm = (int16_t *)buffer;
-    float left = out->volume[0];
+    float left = out->prevVolume[0];
     int channel = out->config.channels;
     int frames = len / audio_stream_out_frame_size((const struct audio_stream_out *)out);
+
     for (int frame = 0; frame < frames; frame ++) {
         int32_t temp = 0;
         for (int ch = 0;  ch < channel; ch++) {
@@ -2619,8 +2637,18 @@ static void out_pcm_volume_process(struct stream_out *out, void *buffer, size_t 
             }
             pcm[ch] = temp;
         }
+        if (out->volumeInc[0]) {
+            left += out->volumeInc[0];
+            if (((out->volumeInc[0] > 0) && ((out->prevVolume[0] + out->volumeInc[0]) >= out->volume[0])) ||
+                ((out->volumeInc[0] < 0) && ((out->prevVolume[0] + out->volumeInc[0]) <= out->volume[0])) ) {
+                out->volumeInc[0] = 0;
+                out->prevVolume[0] = out->volume[0];
+            }
+            out->prevVolume[0] = left;
+        }
         pcm += channel;
     }
+
 }
 
 /*
@@ -3940,7 +3968,9 @@ static int adev_open_output_stream(struct audio_hw_device *dev,
     out->output_direct = false;
     out->snd_reopen = false;
     out->use_default_config = false;
-    out->volume[0] = out->volume[1] = 1.0f;
+    out->volume[0] = out->volume[1] = 0;
+    out->prevVolume[0] = out->prevVolume[1] = 0;
+    set_volumeRamp(out, 480, 1.0, 1.0);
     out->bistream = NULL;
 
     init_hdmi_audio(&out->hdmi_audio);
