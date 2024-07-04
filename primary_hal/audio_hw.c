@@ -62,10 +62,16 @@
 #include "codec_config/config.h"
 #include "utils/audio_time.h"
 #include "utils/channel.h"
+
 #ifdef SUPPORT_AUDIO_HAL_HFP_HF
 #include "audio_hw_hfp.h"
 #endif
+#ifdef SUPPORT_AUDIO_ADSP_RK2118
+#include "adsp_config/platform_adsp_spi.h"
+#endif
+#ifdef SUPPORT_AUDIO_ADSP_RK3308
 #include "adsp_config/platform_adsp.h"
+#endif
 
 #include <inttypes.h>
 #include <unistd.h>
