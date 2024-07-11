@@ -199,6 +199,7 @@ static void* audio_hfp_run_uplink(void * args)
        //volume_process(framebuf_far_out, frame_of_far_out_totol_bytes, 4.0);
        stereo_lr_mix(raw_data, resampler_in_bytes);
 
+#ifdef AUDIO_3A
        ret = rk_effect->quueCaputureBuffer(raw_data, resampler_in_bytes);
        if (ret < 0) {
            break;
@@ -207,6 +208,7 @@ static void* audio_hfp_run_uplink(void * args)
        ret = rk_effect->getCapureBuffer(raw_data, resampler_in_bytes);
        if (ret < 0)
            memset(raw_data, 0x00, resampler_out_bytes);
+#endif
 
        /* 48KHz resampling 16KHz*/
        resampler->resample_from_input(
@@ -373,6 +375,7 @@ static void* audio_hfp_run_downlink(void * args)
                                     (int16_t *)resampler_data,
                                     (size_t *)&resampler_out_frame);
 
+#ifdef AUDIO_3A
         ret = rk_effect->queuePlaybackBuffer(resampler_data, resampler_out_bytes);
         if (ret < 0) {
             break;
@@ -381,6 +384,7 @@ static void* audio_hfp_run_downlink(void * args)
         ret = rk_effect->getPlaybackBuffer(resampler_data, resampler_out_bytes);
         if (ret < 0)
             memset(resampler_data, 0x00, resampler_out_bytes);
+#endif
 
         ret = pcm_write(dl_out, resampler_data, resampler_out_bytes);
         if (ret != 0) {
@@ -441,6 +445,7 @@ void audio_hfp_run(struct audio_device *adev)
     bt_card = AUDIO_HFP_BT_CARD; bt_device = AUDIO_HFP_BT_DEV;
     soc_card = AUDIO_HFP_SOC_CARD; soc_device = AUDIO_HFP_SOC_DEV;
 
+#ifdef AUDIO_3A
     ALOGD("3a process has opened, try to create 3a process!");
     rk_effect = rk_voiceprocess_create(config_hfp_downlink_out.rate,
                                     config_hfp_downlink_out.channels,
@@ -452,6 +457,7 @@ void audio_hfp_run(struct audio_device *adev)
     }
 
     rk_effect->start();
+#endif
 
     pthread_create(&adev->hfp_downlink_thread, NULL, &audio_hfp_run_downlink, adev);
     pthread_create(&adev->hfp_uplink_thread, NULL, &audio_hfp_run_uplink, adev);
