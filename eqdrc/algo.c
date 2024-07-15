@@ -18,27 +18,64 @@
 
 #include <errno.h>
 #include <cutils/log.h>
+#include <cutils/properties.h>
 #include <audio_utils/primitives.h>
 #include <system/audio_effect.h>
 #include <rkaudio_effect_eqdrc.h>
 #include "algo.h"
 
+#define ALGO_DEBUG_INPUT_FMT "/data/misc/audioserver/eqdrc_input_%dhz_%dch.pcm"
+#define ALGO_DEBUG_OUTPUT_FMT "/data/misc/audioserver/eqdrc_output_%dhz_%dch.pcm"
+
 int algo_init(struct algo *algo, struct profile *profile)
 {
+    char value[PROPERTY_VALUE_MAX] = { 0 };
+    char fname[NAME_MAX] = { 0 };
+    int debug;
+
     algo->handle = AudioPost_Init((float *)profile, algo->frames);
     if (!algo->handle)
         return -EINVAL;
 
     pthread_mutex_init(&algo->lock, NULL);
 
+    property_get("vendor.audio.eqdrc.debug", value, "0");
+    debug = atoi(value);
+    if (debug) {
+        snprintf(fname, sizeof(fname), ALGO_DEBUG_INPUT_FMT, (int)profile->sampling_rate,
+                 (int)profile->channels);
+        algo->fd_input = fopen(fname, "wb+");
+
+        snprintf(fname, sizeof(fname), ALGO_DEBUG_OUTPUT_FMT, (int)profile->sampling_rate,
+                 (int)profile->channels);
+        algo->fd_output = fopen(fname, "wb+");
+    }
+
     return 0;
 }
 
 int algo_process(struct algo *algo, audio_buffer_t *input, audio_buffer_t *output)
 {
+    size_t size;
+    size_t frames = input->frameCount;
+
     if (algo->handle) {
         pthread_mutex_lock(&algo->lock);
+
+        if (algo->fd_input) {
+            size = frames * audio_bytes_per_frame(algo->channels, AUDIO_FORMAT_PCM_16_BIT);
+            fwrite(input->s16, size, 1, algo->fd_input);
+            fflush(algo->fd_input);
+        }
+
         AudioPost_Process(algo->handle, input->raw, output->raw, algo->channels, algo->frames);
+
+        if (algo->fd_output) {
+            size = frames * audio_bytes_per_frame(algo->channels, AUDIO_FORMAT_PCM_16_BIT);
+            fwrite(output->s16, size, 1, algo->fd_output);
+            fflush(algo->fd_output);
+        }
+
         pthread_mutex_unlock(&algo->lock);
     }
 
@@ -50,6 +87,16 @@ void algo_release(struct algo *algo)
     if (algo->handle) {
         AudioPost_Destroy(algo->handle);
         algo->handle = NULL;
+
+        if (algo->fd_input) {
+            fclose(algo->fd_input);
+            algo->fd_input = NULL;
+        }
+
+        if (algo->fd_output) {
+            fclose(algo->fd_output);
+            algo->fd_output = NULL;
+        }
     }
 }
 

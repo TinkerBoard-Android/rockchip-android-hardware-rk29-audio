@@ -14,9 +14,9 @@ ifneq (,$(filter $(TARGET_BUILD_VARIANT),eng userdebug))
     LOCAL_CFLAGS += -DEQDRC_TUNER_ENABLED
 endif
 ifeq (1,$(strip $(shell expr $(PLATFORM_VERSION) \< 14)))
-LOCAL_SHARED_LIBRARIES := libaudioutils liblog libutils librkaudio_effect_eqdrc
+LOCAL_SHARED_LIBRARIES := libaudioutils liblog libutils libcutils librkaudio_effect_eqdrc
 else
-LOCAL_SHARED_LIBRARIES := libaudioutils liblog libutils
+LOCAL_SHARED_LIBRARIES := libaudioutils liblog libutils libcutils
 LOCAL_STATIC_LIBRARIES := librkaudio_effect_eqdrc_static
 endif
 LOCAL_HEADER_LIBRARIES := librkeqdrc_headers libaudioeffects libaudioutils_headers \
