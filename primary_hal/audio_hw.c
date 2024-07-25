@@ -321,6 +321,51 @@ static const struct route_config * const route_configs[IN_SOURCE_TAB_SIZE]
     }
 };
 
+static struct dev_info virtual_dev[] =
+{
+    {
+        .id = "bus0_media_out",
+        .card = SND_OUT_VIRTUAL_CARD_SPEAKER,
+        .device = SND_OUT_VIRTUAL_NODE_SPEAKER_0,
+    },
+
+    {
+        .id = "bus1_navigation_out",
+        .card = SND_OUT_VIRTUAL_CARD_SPEAKER,
+        .device = SND_OUT_VIRTUAL_NODE_SPEAKER_1,
+    },
+
+    {
+        .id = "bus6_notification_out",
+        .card = SND_OUT_VIRTUAL_CARD_SPEAKER,
+        .device = SND_OUT_VIRTUAL_NODE_SPEAKER_2,
+    },
+
+    {
+        .id = "bus4_call_out",
+        .card = SND_OUT_VIRTUAL_CARD_SPEAKER,
+        .device = SND_OUT_VIRTUAL_NODE_SPEAKER_3,
+    },
+
+    {
+        .id = "bus100_audio_zone_1",
+        .card = SND_OUT_VIRTUAL_CARD_SPEAKER,
+        .device = SND_OUT_VIRTUAL_NODE_SPEAKER_5,
+    },
+
+    {
+        .id = "bus200_audio_zone_2",
+        .card = SND_OUT_VIRTUAL_CARD_SPEAKER,
+        .device = SND_OUT_VIRTUAL_NODE_SPEAKER_6,
+    },
+
+    {
+        .id = "bus300_audio_zone_3",
+        .card = SND_OUT_VIRTUAL_CARD_SPEAKER,
+        .device = SND_OUT_VIRTUAL_NODE_SPEAKER_7,
+    }
+};
+
 struct SurroundFormat {
     audio_format_t format;
     const char *value;
@@ -947,6 +992,18 @@ static bool get_specified_in_dev(struct dev_info *devinfo,
     return false;
 }
 
+static struct dev_info *get_virtual_out_dev(const char *address)
+{
+    int i;
+
+    for (i = 0; i < ARRAY_SIZE(virtual_dev); i++)
+        if (strcmp(virtual_dev[i].id, address) == 0) {
+            return &virtual_dev[i];
+        }
+
+    return NULL;
+}
+
 static bool is_specified_in_sound_card(char *id, struct dev_proc_info *match)
 {
     int i = 0;
@@ -1329,6 +1386,7 @@ static int start_output_stream(struct stream_out *out)
     int ret = 0;
     int card = (int)SND_OUT_SOUND_CARD_UNKNOWN;
     int device = 0;
+    struct dev_info *virtual_dev = NULL;
     // set defualt value to true for compatible with mid project
 
     /*
@@ -1409,33 +1467,13 @@ static int start_output_stream(struct stream_out *out)
                 card = adev->dev_out[SND_OUT_SOUND_CARD_SPEAKER].card;
                 device = adev->dev_out[SND_OUT_SOUND_CARD_SPEAKER].device;
             } else {
-                if (strcmp(out->address, "bus0_media_out") == 0) {
-                    card = 103;
-                    device = 0;
-                } else if (strcmp(out->address, "bus1_navigation_out") == 0) {
-                     card = 103;
-                     device = 1;
-                } else if (strcmp(out->address, "bus2_voice_command_out") == 0) {
-                     card = 103;
-                     device = 2;
-                } else if (strcmp(out->address, "bus4_call_out") == 0) {
-                     card = 103;
-                     device = 3;
-                } else if (strcmp(out->address, "bus6_notification_out") == 0) {
-                     card = 103;
-                     device = 4;
-                } else if (strcmp(out->address, "bus100_audio_zone_1") == 0) {
-                    card = 103;
-                    device = 5;
-                } else if (strcmp(out->address, "bus200_audio_zone_2") == 0) {
-                    card = 103;
-                    device = 6;
-                } else if (strcmp(out->address, "bus300_audio_zone_3") == 0) {
-                    card = 103;
-                    device = 7;
+                virtual_dev = get_virtual_out_dev(out->address);
+                if (virtual_dev) {
+                    card = virtual_dev->card;
+                    device = virtual_dev->device;
                 } else {
-                    card = 103;
-                    device = 0;
+                    card = SND_OUT_VIRTUAL_CARD_SPEAKER;
+                    device = SND_OUT_VIRTUAL_NODE_SPEAKER_0;
                 }
             }
             ALOGD("%s: card = %d, device = 0x%x, addr: %s", __FUNCTION__, card, device, out->address);
