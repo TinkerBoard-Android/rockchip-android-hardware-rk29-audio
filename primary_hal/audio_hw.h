@@ -135,6 +135,7 @@ enum snd_out_sound_cards {
     SND_OUT_SOUND_CARD_SPDIF,
     SND_OUT_SOUND_CARD_SPDIF_1,
     SND_OUT_SOUND_CARD_BT,
+    SND_OUT_SOUND_CARD_LOW_LATENCY,
     SND_OUT_SOUND_CARD_MAX,
 };
 
@@ -143,6 +144,7 @@ enum snd_in_sound_cards {
     SND_IN_SOUND_CARD_MIC = 0,
     SND_IN_SOUND_CARD_BT,
     SND_IN_SOUND_CARD_HDMI,
+    SND_IN_SOUND_CARD_LOW_LATENCY,
     SND_IN_SOUND_CARD_MAX,
 };
 
@@ -271,6 +273,7 @@ struct stream_out {
     const char *address;
     struct audio_gain gain_stage;
     float amplitude_ratio;
+    bool  playback_started;
 };
 
 struct stream_in {
@@ -309,6 +312,7 @@ struct stream_in {
     audio_io_handle_t handle; // Unique identifier for a stream
     audio_patch_handle_t patch_handle; // Patch handle for this stream
     struct listnode list_node;
+    bool capture_started;
 };
 
 #define STRING_TO_ENUM(string) { #string, string }
