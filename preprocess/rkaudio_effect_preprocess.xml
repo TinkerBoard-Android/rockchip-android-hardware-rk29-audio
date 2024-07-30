@@ -147,6 +147,28 @@
             <lg_pitch_num>1</lg_pitch_num>
         </doa>
 
+        <ainr>
+            <mode>1</mode>
+            <datrs_optm>2</datrs_optm>
+            <pregain>8.0</pregain>
+            <mini_gain>0.02</mini_gain>
+            <alpha1>0.6</alpha1>
+            <alpha2>0.80</alpha2>
+            <preserve1>1.1</preserve1>
+            <preserve2>5.0</preserve2>
+            <preserve3>0.6</preserve3>
+            <preserve4>0.95</preserve4>
+            <sfs_enable>0</sfs_enable>
+            <Sup_Freq1>-3588</Sup_Freq1>
+            <Sup_Freq2>-3588</Sup_Freq2>
+            <Sup_Energy1>10000</Sup_Energy1>
+            <Sup_Energy2>10000</Sup_Energy2>
+            <eq_enable>0</eq_enable>
+            <speech_eq>1</speech_eq>
+            <eq_frqs_hz>0,800,1500,4000,4100,4200,8000,-1,-1,-1,-1</eq_frqs_hz>
+            <eq_gains>0.25,1.0,1.5,1.5,1.0,0.5,0.5,0,0,0,0</eq_gains>
+        </ainr>
+
         <wind>
         </wind>
 
@@ -193,5 +215,23 @@
         <howl>
             <mode>2</mode>
         </howl>
+
+        <agc>
+            <attack_time>200.0</attack_time>
+            <release_time>200.0</release_time>
+            <attenuate_time>1000</attenuate_time>
+            <max_gain>5.0</max_gain>
+            <max_peak>-1.0</max_peak>
+            <fRth0>-45</fRth0>
+            <fRth1>-35</fRth1>
+            <fRth2>-25</fRth2>
+            <fRk0>2.0</fRk0>
+            <fRk1>0.8</fRk1>
+            <fRk2>0.4</fRk2>
+            <fLineGainDb>-25.0</fLineGainDb>
+            <swSmL0>40</swSmL0>
+            <swSmL1>80</swSmL1>
+            <swSmL2>80</swSmL2>
+        </agc>
     </rx>
 </preprocess>

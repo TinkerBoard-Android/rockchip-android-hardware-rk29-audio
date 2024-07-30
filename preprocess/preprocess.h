@@ -18,7 +18,7 @@
 #define PREPROCESS_H_
 
 #include <hardware/audio_effect.h>
-#include <rkaudio_aec_bf.h>
+#include <rkaudio_preprocess.h>
 
 #define BIT(nr) (1 << (nr))
 
