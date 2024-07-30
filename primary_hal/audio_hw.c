@@ -67,10 +67,10 @@
 #include "audio_hw_hfp.h"
 #endif
 #ifdef SUPPORT_AUDIO_ADSP_RK2118
-#include "adsp_config/platform_adsp_spi.h"
+#include "adsp_config/include/platform_adsp_spi.h"
 #endif
 #ifdef SUPPORT_AUDIO_ADSP_RK3308
-#include "adsp_config/platform_adsp.h"
+#include "adsp_config/include/platform_adsp.h"
 #endif
 
 #include <inttypes.h>
