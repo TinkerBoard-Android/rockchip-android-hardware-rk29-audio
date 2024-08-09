@@ -22,7 +22,10 @@ endif
 LOCAL_HEADER_LIBRARIES := librkeqdrc_headers libaudioeffects libaudioutils_headers \
                           libhardware_headers
 LOCAL_REQUIRED_MODULES := rkaudio_effect_eqdrc_48000hz_2ch.bin \
-                          rkaudio_effect_eqdrc_44100hz_2ch.bin
+                          rkaudio_effect_eqdrc_44100hz_2ch.bin \
+                          rkaudio_effect_eqdrc_48000hz_2ch_classroom.bin \
+                          rkaudio_effect_eqdrc_48000hz_2ch_meeting.bin \
+                          rkaudio_effect_eqdrc_48000hz_2ch_standard.bin
 include $(BUILD_SHARED_LIBRARY)
 
 include $(CLEAR_VARS)
@@ -68,4 +71,28 @@ LOCAL_VENDOR_MODULE := true
 LOCAL_MODULE_CLASS := ETC
 LOCAL_MODULE_PATH := $(TARGET_OUT_VENDOR_ETC)
 LOCAL_SRC_FILES := configs/rkaudio_effect_eqdrc_44100hz_2ch.bin
+include $(BUILD_PREBUILT)
+
+include $(CLEAR_VARS)
+LOCAL_MODULE := rkaudio_effect_eqdrc_48000hz_2ch_classroom.bin
+LOCAL_VENDOR_MODULE := true
+LOCAL_MODULE_CLASS := ETC
+LOCAL_MODULE_PATH := $(TARGET_OUT_VENDOR_ETC)
+LOCAL_SRC_FILES := configs/rkaudio_effect_eqdrc_48000hz_2ch_classroom.bin
+include $(BUILD_PREBUILT)
+
+include $(CLEAR_VARS)
+LOCAL_MODULE := rkaudio_effect_eqdrc_48000hz_2ch_meeting.bin
+LOCAL_VENDOR_MODULE := true
+LOCAL_MODULE_CLASS := ETC
+LOCAL_MODULE_PATH := $(TARGET_OUT_VENDOR_ETC)
+LOCAL_SRC_FILES := configs/rkaudio_effect_eqdrc_48000hz_2ch_meeting.bin
+include $(BUILD_PREBUILT)
+
+include $(CLEAR_VARS)
+LOCAL_MODULE := rkaudio_effect_eqdrc_48000hz_2ch_standard.bin
+LOCAL_VENDOR_MODULE := true
+LOCAL_MODULE_CLASS := ETC
+LOCAL_MODULE_PATH := $(TARGET_OUT_VENDOR_ETC)
+LOCAL_SRC_FILES := configs/rkaudio_effect_eqdrc_48000hz_2ch_standard.bin
 include $(BUILD_PREBUILT)

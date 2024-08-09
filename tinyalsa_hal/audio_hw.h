@@ -132,6 +132,7 @@ enum snd_out_sound_cards {
     SND_OUT_SOUND_CARD_SPDIF,
     SND_OUT_SOUND_CARD_SPDIF_1,
     SND_OUT_SOUND_CARD_BT,
+    SND_OUT_SOUND_CARD_HDMI_ARC,
     SND_OUT_SOUND_CARD_MAX,
 };
 
@@ -140,6 +141,7 @@ enum snd_in_sound_cards {
     SND_IN_SOUND_CARD_MIC = 0,
     SND_IN_SOUND_CARD_BT,
     SND_IN_SOUND_CARD_HDMI,
+    SND_IN_SOUND_CARD_HDMI_1,
     SND_IN_SOUND_CARD_MAX,
 };
 
@@ -286,6 +288,7 @@ struct stream_in {
 #ifdef RK_DENOISE_ENABLE
     hrkdeniose mDenioseState;
 #endif
+    int hdmiindex;
     uint32_t channel_flag;
     int start_checkcount;
     uint64_t frames_read;

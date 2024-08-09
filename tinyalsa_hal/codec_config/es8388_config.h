@@ -24,6 +24,10 @@ const struct config_control es8388_speaker_normal_controls[] = {
         .ctl_name = "aw87xxx_profile_switch_1",
         .str_val = "Music",
     },
+    {
+        .ctl_name = "OUT2 Switch",
+        .int_val = {on},
+    },
 };
 
 const struct config_control es8388_speaker_incall_controls[] = {
@@ -60,6 +64,10 @@ const struct config_control es8388_headphone_normal_controls[] = {
         .ctl_name = "Output 1 Playback Volume",
         .int_val = {27, 27},
     },
+    {
+        .ctl_name = "OUT1 Switch",
+        .int_val = {on},
+    },
 };
 
 const struct config_control es8388_headphone_incall_controls[] = {
@@ -81,6 +89,10 @@ const struct config_control es8388_speaker_headphone_normal_controls[] = {
         .ctl_name = "Output 1 Playback Volume",
         .int_val = {27, 27},
     },
+    {
+        .ctl_name = "OUT1 Switch",
+        .int_val = {on},
+    },
 };
 
 const struct config_control es8388_speaker_headphone_ringtone_controls[] = {
@@ -101,6 +113,10 @@ const struct config_control es8388_headset_normal_controls[] = {
     {
         .ctl_name = "Output 1 Playback Volume",
         .int_val = {27, 27},
+    },
+    {
+        .ctl_name = "OUT1 Switch",
+        .int_val = {on},
     },
 };
 
@@ -189,11 +205,11 @@ const struct config_control es8388_bluetooth_sco_mic_capture_controls[] = {
 
 const struct config_control es8388_playback_off_controls[] = {
     {
-        .ctl_name = "spk switch",
+        .ctl_name = "OUT2 Switch",
         .int_val = {off},
     },
     {
-        .ctl_name = "hp switch",
+        .ctl_name = "OUT1 Switch",
         .int_val = {off},
     },
     {

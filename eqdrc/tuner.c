@@ -126,9 +126,11 @@ int tuner_init(void)
 int tuner_sync_profile(struct profile *profile, unsigned int sampling_rate, unsigned channels)
 {
     char fname[PATH_MAX];
+    const char *pname = "";
     int ret;
 
-    snprintf(fname, sizeof(fname), PROFILE_PATH_FMT, sampling_rate, channels);
+    /* Always sync the default profile. */
+    snprintf(fname, sizeof(fname), PROFILE_PATH_FMT, sampling_rate, channels, pname);
 
     /* Not the expected profile. */
     if (strcmp(tuner.fname, fname)) {
