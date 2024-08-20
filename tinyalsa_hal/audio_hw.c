@@ -87,7 +87,7 @@
 static struct pcm_config pcm_config = {
     .channels = 2,
     .rate = 48000,
-    .period_size = 480,
+    .period_size = 960,
     .period_count = 4,
     .format = PCM_FORMAT_S16_LE,
 };
@@ -99,7 +99,7 @@ static struct pcm_config pcm_config_in = {
     .channels = PCM_CAPTURE_CHANNELS,
 #endif
     .rate = 48000,
-    .period_size = 480,   // 10ms
+    .period_size = 768,
     .period_count = 4,
     .format = PCM_FORMAT_S16_LE,
 };
