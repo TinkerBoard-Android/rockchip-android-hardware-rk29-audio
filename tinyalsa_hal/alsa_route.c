@@ -574,22 +574,6 @@ void route_pcm_open(uint32_t route)
         route_info->devices == DEVICES_0_1_2) ? (route_info->devices == DEVICES_0_2 ? "2" : "1") : "",
         route_info->devices == DEVICES_0_1_2 ? "2" : "");
 
-   
-
-    if (is_playback) {
-        //close all route and pcm
-        if (mMixerPlayback) {
-            route_set_controls(INCALL_OFF_ROUTE);
-            route_set_controls(VOIP_OFF_ROUTE);
-        }
-        route_pcm_close(PLAYBACK_OFF_ROUTE);
-
-        //Open playback and capture of device 2
-        
-    } else {
-        route_pcm_close(CAPTURE_OFF_ROUTE);
-    }
-
     //update mMixer
     if (is_playback) {
         if (mMixerPlayback == NULL)
@@ -667,20 +651,6 @@ void route_pcm_card_open(int card, uint32_t route)
         (route_info->devices == DEVICES_0_1 || route_info->devices == DEVICES_0_2 ||
         route_info->devices == DEVICES_0_1_2) ? (route_info->devices == DEVICES_0_2 ? "2" : "1") : "",
         route_info->devices == DEVICES_0_1_2 ? "2" : "");
-
-    if (is_playback) {
-        //close all route and pcm
-        if (mMixerPlayback) {
-            route_set_controls(INCALL_OFF_ROUTE);
-            route_set_controls(VOIP_OFF_ROUTE);
-        }
-        route_pcm_close(PLAYBACK_OFF_ROUTE);
-
-        //Open playback and capture of device 2
-
-    } else {
-        route_pcm_close(CAPTURE_OFF_ROUTE);
-    }
 
     //update mMixer
     if (is_playback) {
