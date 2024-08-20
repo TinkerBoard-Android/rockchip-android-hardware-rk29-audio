@@ -4825,6 +4825,18 @@ static int adev_close(hw_device_t *device)
     return 0;
 }
 
+bool are_out_devices_the_same(struct stream_out *out,
+                              const struct audio_port_config *sinks,
+                              int num_sinks)
+{
+
+    for (size_t i = 0; i < num_sinks; i++) {
+        if (out->devices[i] != sinks[i].ext.device.type)
+            return false;
+    }
+    return true;
+}
+
 static int adev_create_audio_patch(struct audio_hw_device *dev,
                                 unsigned int num_sources,
                                 const struct audio_port_config *sources,
@@ -4924,6 +4936,12 @@ static int adev_create_audio_patch(struct audio_hw_device *dev,
             ALOGE("%s()can not find stream with handle(%d)", __func__, sinks[0].ext.mix.handle);
             device_unlock(adev);
             return -EINVAL;
+        }
+        if (are_out_devices_the_same(out, sinks, num_sinks)) {
+            // The new devices are the same as original ones. No need to update.
+            device_unlock(adev);
+            ALOGD("%s The new devices are the same as original ones. No need to update", __func__);
+            return 0;
         }
         io_handle = out->handle;
         patch_handle = &out->patch_handle;
