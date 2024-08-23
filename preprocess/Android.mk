@@ -7,6 +7,7 @@ LOCAL_MODULE_RELATIVE_PATH := soundfx
 LOCAL_SRC_FILES := \
     algo.c \
     aloop.c \
+    swloop.c \
     preprocess.c \
     profile.c
 LOCAL_CFLAGS := -Wall -Werror -Wextra -Wno-unused-parameter

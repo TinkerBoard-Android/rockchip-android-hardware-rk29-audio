@@ -29,6 +29,7 @@
 #include "algo.h"
 #include "aloop.h"
 #include "ref.h"
+#include "swloop.h"
 #include "profile.h"
 
 //------------------------------------------------------------------------------
@@ -37,6 +38,9 @@
 
 // maximum number of sessions
 #define PREPROC_NUM_SESSIONS 8
+
+// Enable Aloop by discard the following comment
+#define PREPROC_ENABLE_ALOOP
 
 // Session state
 enum preproc_session_state {
@@ -351,10 +355,19 @@ static int session_release_effect(struct preproc_session *session, struct prepro
     if (effect_release(effect))
         ALOGW("failed to release proc ID %d", effect->proc_id);
 
-    if (effect->proc_id == PREPROC_REF_SW_ALP_PLAYBACK)
+    if (effect->proc_id == PREPROC_REF_SW_ALP_PLAYBACK) {
+#ifdef PREPROC_ENABLE_ALOOP
         aloop_release_playback();
-    else if (effect->proc_id == PREPROC_REF_SW_ALP_CAPTURE)
+#else
+        swloop_release_playback();
+#endif
+    } else if (effect->proc_id == PREPROC_REF_SW_ALP_CAPTURE) {
+#ifdef PREPROC_ENABLE_ALOOP
         aloop_release_capture();
+#else
+        swloop_release_capture();
+#endif
+    }
 
     session->created_msk &= ~BIT(effect->proc_id);
     if (!session->created_msk) {
@@ -583,8 +596,13 @@ static int preproc_fx_process(effect_handle_t self, audio_buffer_t *input, audio
 
     if (session->state == PREPROC_SESSION_STATE_CONFIG) {
         if (session->enabled_msk & BIT(PREPROC_REF_SW_ALP_PLAYBACK)) {
+#ifdef PREPROC_ENABLE_ALOOP
             aloop_init_playback(session->sampling_rate, session->in_channel_count,
                                 input->frameCount);
+#else
+            swloop_init_playback(session->sampling_rate, session->in_channel_count,
+                                 input->frameCount);
+#endif
         } else {
             if (session->enabled_msk & BIT(PREPROC_REF_SW_ALP_CAPTURE)) {
                 /*
@@ -593,8 +611,13 @@ static int preproc_fx_process(effect_handle_t self, audio_buffer_t *input, audio
                  * devices we currently use all output in 2 channels.
                  */
                 session->rev_channel_count = 2;
+#ifdef PREPROC_ENABLE_ALOOP
                 aloop_init_capture(session->sampling_rate, session->rev_channel_count,
                                    input->frameCount);
+#else
+                swloop_init_capture(session->sampling_rate, session->rev_channel_count,
+                                    input->frameCount);
+#endif
             }
 
             if (session->enabled_msk & (BIT(PREPROC_AEC_NORMAL) |
@@ -637,14 +660,22 @@ static int preproc_fx_process(effect_handle_t self, audio_buffer_t *input, audio
         effect->session->processed_msk = 0;
 
         if (session->enabled_msk & BIT(PREPROC_REF_SW_ALP_PLAYBACK)) {
+#ifdef PREPROC_ENABLE_ALOOP
             /* Cache the output stream to aloop. */
             aloop_cache_buffer(input);
+#else
+            swloop_cache_buffer(input);
+#endif
         } else {
             if (session->enabled_msk & BIT(PREPROC_REF_SW_ALP_CAPTURE)) {
                 audio_buffer_t reference;
 
                 reference.frameCount = input->frameCount;
+#ifdef PREPROC_ENABLE_ALOOP
                 aloop_obtain_buffer(&reference);
+#else
+                swloop_obtain_buffer(&reference);
+#endif
                 /* Merge the reverse stream and pure input stream. */
                 algo_process_merged(&session->algo, input, output, &reference);
             } else {
