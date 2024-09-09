@@ -112,6 +112,18 @@
 #define HW_PARAMS_FLAG_LPCM 0
 #define HW_PARAMS_FLAG_NLPCM 1
 
+/* virtual card & node */
+#define SND_OUT_VIRTUAL_CARD_SPEAKER (100)
+
+#define SND_OUT_VIRTUAL_NODE_SPEAKER_0 (0)      // for Media
+#define SND_OUT_VIRTUAL_NODE_SPEAKER_1 (1)      // for Nav
+#define SND_OUT_VIRTUAL_NODE_SPEAKER_2 (2)      // for Sys
+#define SND_OUT_VIRTUAL_NODE_SPEAKER_3 (3)      // for Call
+#define SND_OUT_VIRTUAL_NODE_SPEAKER_4 (4)
+#define SND_OUT_VIRTUAL_NODE_SPEAKER_5 (5)      // Screen_1
+#define SND_OUT_VIRTUAL_NODE_SPEAKER_6 (6)      // Screen_2
+#define SND_OUT_VIRTUAL_NODE_SPEAKER_7 (7)      // Screen_3
+
 #define ARRAY_SIZE(a) (sizeof(a) / sizeof((a)[0]))
 
 enum output_type {
