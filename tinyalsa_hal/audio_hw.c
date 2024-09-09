@@ -941,7 +941,7 @@ static bool get_specified_in_dev(struct dev_info *devinfo,
             info[len] = '\0';
         }
         /* parse device dai */
-        if (dev_id_match(info, match[i].did)) {
+        if (dev_id_match(info, match[index].did)) {
             devinfo->card = card;
             devinfo->device = device;
             devinfo->score = better;
