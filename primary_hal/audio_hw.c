@@ -1484,18 +1484,13 @@ static int start_output_stream(struct stream_out *out)
         if (out->devices[i] == AUDIO_DEVICE_OUT_BUS &&
             strcmp(out->address, AUDIO_MIRROR_DEVICE_BUS) == 0) {
             if (out->mirror_dst_address[i]) {
-                if (strcmp(out->mirror_dst_address[i], "bus100_audio_zone_1") == 0) {
-                    card = 3;
-                    device = 5;
-                } else if (strcmp(out->mirror_dst_address[i], "bus200_audio_zone_2") == 0) {
-                    card = 3;
-                    device = 6;
-                } else if (strcmp(out->mirror_dst_address[i], "bus300_audio_zone_3") == 0) {
-                    card = 3;
-                    device = 7;
+                virtual_dev = get_virtual_out_dev(out->mirror_dst_address[i]);
+                if (virtual_dev) {
+                    card = virtual_dev->card;
+                    device = virtual_dev->device;
                 } else {
-                    card = 3;
-                    device = 0;
+                    card = SND_OUT_VIRTUAL_CARD_SPEAKER;
+                    device = SND_OUT_VIRTUAL_NODE_SPEAKER_0;
                 }
                 ALOGD("%s: config:%d, card = %d,  device = 0x%x, addr: %s, dst addr :%s",
                     __FUNCTION__, i, card, device, out->address, out->mirror_dst_address[i]);
