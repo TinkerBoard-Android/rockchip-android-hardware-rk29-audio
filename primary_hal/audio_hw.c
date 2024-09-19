@@ -354,6 +354,12 @@ static struct dev_info virtual_dev[] =
     },
 
     {
+        .id = "bus101_audio_zone_1",
+        .card = SND_OUT_VIRTUAL_CARD_SPEAKER,
+        .device = SND_OUT_VIRTUAL_NODE_SPEAKER_6,
+    },
+
+    {
         .id = "bus200_audio_zone_2",
         .card = SND_OUT_VIRTUAL_CARD_SPEAKER,
         .device = SND_OUT_VIRTUAL_NODE_SPEAKER_6,
