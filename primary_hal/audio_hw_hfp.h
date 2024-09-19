@@ -29,13 +29,12 @@
 #include "asound.h"
 #include "asoundlib.h"
 
-// HFP debug, dump call audio data
-#define AUDIO_HFP_DUMP_DATA     1
-
-#define AUDIO_HFP_BT_CARD   (1)
+#define AUDIO_HFP_BT_CARD_16K   (101)
+#define AUDIO_HFP_BT_CARD_8K   (102)
 #define AUDIO_HFP_BT_DEV    (0)
-#define AUDIO_HFP_SOC_CARD  (3)
-#define AUDIO_HFP_SOC_DEV   (0)
+
+#define AUDIO_HFP_SOC_CARD  (100)
+#define AUDIO_HFP_SOC_DEV   (3)
 
 #define AUDIO_SPEAKER_RATE_48K  (48000)
 

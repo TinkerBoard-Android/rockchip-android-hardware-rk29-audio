@@ -33,24 +33,22 @@ static struct pcm *up_in, *up_out;
 
 rk_process_api *rk_effect;
 
-#ifdef AUDIO_HFP_DUMP_DATA
 static FILE *dl_in_fp, *dl_out_fp;
 static FILE *up_in_fp, *up_out_fp;
-#endif
 
 /* For HFP BT Call */
 struct pcm_config config_hfp_downlink_in = {    //BT in
     .channels = AUDIO_HFP_CHANNEL,
-    .rate = AUDIO_HFP_RATE_8K,
-    .period_size = AUDIO_HFP_RATE_8K * AUDIO_HFP_PERIOD_DURATION / 1000,
+    .rate = AUDIO_SPEAKER_RATE_48K,
+    .period_size = AUDIO_SPEAKER_RATE_48K * AUDIO_HFP_PERIOD_DURATION / 1000,
     .period_count = AUDIO_HFP_PERIOD_COUNT,
     .format = PCM_FORMAT_S16_LE,
 };
 
 struct pcm_config config_hfp_uplink_out = {     // BT out
     .channels = AUDIO_HFP_CHANNEL,
-    .rate = AUDIO_HFP_RATE_8K,
-    .period_size = AUDIO_HFP_RATE_8K * AUDIO_HFP_PERIOD_DURATION / 1000,
+    .rate = AUDIO_SPEAKER_RATE_48K,
+    .period_size = AUDIO_SPEAKER_RATE_48K * AUDIO_HFP_PERIOD_DURATION / 1000,
     .period_count = AUDIO_HFP_PERIOD_COUNT,
     .format = PCM_FORMAT_S16_LE,
 };
@@ -106,6 +104,7 @@ void stereo_lr_mix(void * indata, int bytes)
 static void* audio_hfp_run_uplink(void * args)
 {
     int ret;
+    char value[PROPERTY_VALUE_MAX];
     struct audio_device * adev = (struct audio_device *)args;
     void *raw_data = NULL, *resampler_data = NULL;
     unsigned int resampler_in_bytes;
@@ -185,17 +184,20 @@ static void* audio_hfp_run_uplink(void * args)
             break;
         }
 
-#ifdef AUDIO_HFP_DUMP_DATA
-       if (up_in_fp == NULL) {
-            if ((up_in_fp=fopen("/data/misc/audioserver/up_in.pcm","wb+")) == NULL) {
-                ALOGE("%s Open /data/misc/audioserver/up_in.pcm failed! reason:%s \n",
-                    __func__, strerror(errno));
-            }
-        } else {
-            fwrite(raw_data,resampler_in_bytes, 1, up_in_fp);
-            fflush(up_in_fp);
+       property_get("vendor.audio.dump.hfp", value, "0");
+       if (atoi(value))
+       {
+           if (up_in_fp == NULL) {
+                if ((up_in_fp=fopen("/data/misc/audioserver/up_in.pcm","wb+")) == NULL) {
+                    ALOGE("%s Open /data/misc/audioserver/up_in.pcm failed! reason:%s \n",
+                        __func__, strerror(errno));
+                }
+            } else {
+                fwrite(raw_data,resampler_in_bytes, 1, up_in_fp);
+                fflush(up_in_fp);
+           }
        }
-#endif
+
        //volume_process(framebuf_far_out, frame_of_far_out_totol_bytes, 4.0);
        stereo_lr_mix(raw_data, resampler_in_bytes);
 
@@ -210,6 +212,7 @@ static void* audio_hfp_run_uplink(void * args)
            memset(raw_data, 0x00, resampler_out_bytes);
 #endif
 
+#if 0
        /* 48KHz resampling 16KHz*/
        resampler->resample_from_input(
                                 resampler,
@@ -217,6 +220,9 @@ static void* audio_hfp_run_uplink(void * args)
                                 (size_t *)&resampler_in_frame,
                                 (int16_t *)resampler_data,
                                 (size_t *)&resampler_out_frame);
+#else
+        memcpy(resampler_data, raw_data, resampler_out_bytes);
+#endif
 
         ret = pcm_write(up_out, resampler_data, resampler_out_bytes);
         if (ret != 0){
@@ -224,17 +230,20 @@ static void* audio_hfp_run_uplink(void * args)
             break;
         }
 
-#ifdef AUDIO_HFP_DUMP_DATA
-        if (up_out_fp == NULL) {
-            if ((up_out_fp = fopen("/data/misc/audioserver/up_out.pcm","wb+")) == NULL) {
-                ALOGE("%s open /data/misc/audioserver/up_out.pcm failed! reason:%s \n", 
-                    __func__, strerror(errno));
+        property_get("vendor.audio.dump.hfp", value, "0");
+        if (atoi(value))
+        {
+            if (up_out_fp == NULL) {
+                if ((up_out_fp = fopen("/data/misc/audioserver/up_out.pcm","wb+")) == NULL) {
+                    ALOGE("%s open /data/misc/audioserver/up_out.pcm failed! reason:%s \n", 
+                        __func__, strerror(errno));
+                }
+            } else {
+                fwrite(resampler_data, resampler_out_bytes, 1, up_out_fp);
+                fflush(up_out_fp);
             }
-        } else {
-            fwrite(resampler_data, resampler_out_bytes, 1, up_out_fp);
-            fflush(up_out_fp);
         }
-#endif
+
     }
     ALOGD("%s: uplink exit the data transfer cycle!", __func__);
 
@@ -254,18 +263,17 @@ fail:
         resampler_data = NULL;
     }
 
-#ifdef AUDIO_HFP_DUMP_DATA
-        if (up_in_fp != 0) {
-            fclose(up_in_fp);
-            up_in_fp = NULL;
-        }
+
+    if (up_in_fp != 0) {
+        fclose(up_in_fp);
+        up_in_fp = NULL;
+    }
 
 
-        if (up_out_fp != 0) {
-            fclose(up_out_fp);
-            up_out_fp = NULL;
-        }
-#endif
+    if (up_out_fp != 0) {
+        fclose(up_out_fp);
+        up_out_fp = NULL;
+    }
 
     ALOGD("%s out\n", __func__);
     return NULL;
@@ -275,6 +283,7 @@ fail:
 static void* audio_hfp_run_downlink(void * args)
 {
     int ret;
+    char value[PROPERTY_VALUE_MAX];
     struct audio_device * adev = (struct audio_device *)args;
     void *raw_data = NULL, *resampler_data = NULL;
     unsigned int resampler_in_bytes;
@@ -354,19 +363,22 @@ static void* audio_hfp_run_downlink(void * args)
             break;
         }
 
-#ifdef AUDIO_HFP_DUMP_DATA
-        if (dl_in_fp == NULL) {
-            if ((dl_in_fp = fopen("/data/misc/audioserver/dl_in.pcm","wb+")) == NULL) {
-                ALOGE("%s open /data/misc/audioserver/dl_in.pcm failed! reason:%s \n", __func__, strerror(errno));
+        property_get("vendor.audio.dump.hfp", value, "0");
+        if (atoi(value))
+        {
+            if (dl_in_fp == NULL) {
+                if ((dl_in_fp = fopen("/data/misc/audioserver/dl_in.pcm","wb+")) == NULL) {
+                    ALOGE("%s open /data/misc/audioserver/dl_in.pcm failed! reason:%s \n", __func__, strerror(errno));
+                }
+            } else {
+                fwrite(raw_data,resampler_in_bytes, 1, dl_in_fp);
+                fflush(dl_in_fp);
             }
-        } else {
-            fwrite(raw_data,resampler_in_bytes, 1, dl_in_fp);
-            fflush(dl_in_fp);
         }
-#endif
 
         stereo_lr_mix(raw_data, resampler_in_bytes);
 
+#if 0
         /* 16KHz resampling 48KHz*/
         resampler->resample_from_input(
                                     resampler,
@@ -374,6 +386,9 @@ static void* audio_hfp_run_downlink(void * args)
                                     (size_t *)&resampler_in_frame,
                                     (int16_t *)resampler_data,
                                     (size_t *)&resampler_out_frame);
+#else
+        memcpy(resampler_data, raw_data, resampler_out_bytes);
+#endif
 
 #ifdef AUDIO_3A
         ret = rk_effect->queuePlaybackBuffer(resampler_data, resampler_out_bytes);
@@ -392,16 +407,18 @@ static void* audio_hfp_run_downlink(void * args)
             break;
         }
 
-#ifdef AUDIO_HFP_DUMP_DATA
-        if (dl_out_fp == NULL) {
-            if ((dl_out_fp = fopen("/data/misc/audioserver/dl_out.pcm","wb+")) == NULL) {
-                ALOGE("%s open /data/misc/audioserver/dl_out.pcm failed! reason:%s \n", __func__, strerror(errno));
+        property_get("vendor.audio.dump.hfp", value, "0");
+        if (atoi(value))
+        {
+            if (dl_out_fp == NULL) {
+                if ((dl_out_fp = fopen("/data/misc/audioserver/dl_out.pcm","wb+")) == NULL) {
+                    ALOGE("%s open /data/misc/audioserver/dl_out.pcm failed! reason:%s \n", __func__, strerror(errno));
+                }
+            } else {
+                fwrite(resampler_data,resampler_out_bytes, 1, dl_out_fp);
+                fflush(dl_out_fp);
             }
-        } else {
-            fwrite(resampler_data,resampler_out_bytes, 1, dl_out_fp);
-            fflush(dl_out_fp);
         }
-#endif
     }
     ALOGD("%s: downlink exit data transfer cycle!", __func__);
 
@@ -421,7 +438,6 @@ fail:
         resampler_data = NULL;
     }
 
-#ifdef AUDIO_HFP_DUMP_DATA
     if (dl_in_fp != 0) {
         fclose(dl_in_fp);
         dl_in_fp = NULL;
@@ -432,8 +448,6 @@ fail:
         dl_out_fp = NULL;
     }
 
-#endif
-
     ALOGD("%s out\n", __func__);
     return NULL;
 }
@@ -442,7 +456,7 @@ void audio_hfp_run(struct audio_device *adev)
 {
     adev->hfp_enable = true;
 
-    bt_card = AUDIO_HFP_BT_CARD; bt_device = AUDIO_HFP_BT_DEV;
+    bt_card = AUDIO_HFP_BT_CARD_16K; bt_device = AUDIO_HFP_BT_DEV;
     soc_card = AUDIO_HFP_SOC_CARD; soc_device = AUDIO_HFP_SOC_DEV;
 
 #ifdef AUDIO_3A
@@ -476,27 +490,21 @@ void audio_hfp_set_sample_rate(unsigned int rate)
     ALOGD("%s: rate: %d\n", __func__, rate);
     switch(rate) {
         case AUDIO_HFP_RATE_8K: {
-            // soc Fixed resampling to 48k
 
-            config_hfp_downlink_in.rate = AUDIO_HFP_RATE_8K;
-            config_hfp_downlink_in.period_size =
-                        AUDIO_HFP_RATE_8K * AUDIO_HFP_PERIOD_DURATION / 1000;
+            bt_card = AUDIO_HFP_BT_CARD_8K;
+            bt_device = AUDIO_HFP_BT_DEV;
 
-            config_hfp_uplink_out.rate = AUDIO_HFP_RATE_8K;
-            config_hfp_uplink_out.period_size =
-                        AUDIO_HFP_RATE_8K * AUDIO_HFP_PERIOD_DURATION / 1000;
+            soc_card = AUDIO_HFP_SOC_CARD;
+            soc_device = AUDIO_HFP_SOC_DEV;
         } break;
 
         case AUDIO_HFP_RATE_16K: {
-            // soc Fixed resampling to 48k
 
-            config_hfp_downlink_in.rate = AUDIO_HFP_RATE_16K;
-            config_hfp_downlink_in.period_size =
-                        AUDIO_HFP_RATE_16K * AUDIO_HFP_PERIOD_DURATION / 1000;
+            bt_card = AUDIO_HFP_BT_CARD_16K;
+            bt_device = AUDIO_HFP_BT_DEV;
 
-            config_hfp_uplink_out.rate = AUDIO_HFP_RATE_16K;
-            config_hfp_uplink_out.period_size =
-                        AUDIO_HFP_RATE_16K * AUDIO_HFP_PERIOD_DURATION / 1000;
+            soc_card = AUDIO_HFP_SOC_CARD;
+            soc_device = AUDIO_HFP_SOC_DEV;
         } break;
 
         default:
