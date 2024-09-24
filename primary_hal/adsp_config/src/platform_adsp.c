@@ -19,8 +19,8 @@
 #define LOG_NDDEBUG 0
 
 #include "audio_hw.h"
-#include "platform_adsp.h"
-#include "rk3308_config.h"
+#include "../include/platform_adsp.h"
+#include "../include/rk3308_config.h"
 
 int platform_adsp_set_volume(struct audio_device *adev, const char *addr, int32_t level)
 {
