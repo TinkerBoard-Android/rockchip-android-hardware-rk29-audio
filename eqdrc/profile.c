@@ -274,23 +274,24 @@ int profile_read(struct profile *profile, const char *name)
 
 int profile_write(struct profile *profile, const char *name)
 {
-    FILE *file;
-    int ret;
+    int fd;
+    ssize_t ret;
 
-    file = fopen(name, "wb+");
-    if (!file) {
-        ALOGE("%s: failed to open %s", __func__, name);
-        return -EINVAL;
+    fd = open(name, O_WRONLY | O_CREAT | O_TRUNC, S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH);
+    if (fd < 0) {
+        ALOGE("%s: failed to open %s: %s", __func__, name, strerror(errno));
+        return -errno;
     }
 
-    ret = fwrite(profile, sizeof(float), sizeof(*profile) / sizeof(float), file);
+    ret = write(fd, profile, sizeof(struct profile));
     if (ret < 0) {
-        ALOGE("%s: failed to write %s", __func__, name);
-        fclose(file);
-        return ret;
+        ALOGE("%s: failed to write %s: %s", __func__, name, strerror(errno));
+        close(fd);
+        return -errno;
     }
 
-    fclose(file);
+    fsync(fd);
+    close(fd);
 
     return 0;
 }
