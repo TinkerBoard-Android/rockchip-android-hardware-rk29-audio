@@ -26,13 +26,13 @@
 #include <sys/stat.h>
 #include <linux/spi/spidev.h>
 #include <fcntl.h>
+#include <sys/stat.h>
+#include <grp.h>
 
 #include "../include/platform_adsp_spi.h"
 #include "../include/rk2118_config.h"
 
-
 #define FIFO_NAME "/data/vendor/audio/spi_fifo"
-
 
 static int spi_fd = -1;
 static int fifo_fd_read = -1;
@@ -363,33 +363,76 @@ void* platform_adsp_thread(void* arg)
     return NULL;
 }
 
+static int platform_adsp_find_spi(char *dev_path)
+{
+    struct stat statbuf;
+    int dev = 4, subdev = 2;
+
+    if (!dev_path)
+        return -EINVAL;
+
+    for (int i = 0; i < dev; i++)
+    {
+        for (int j = 0; j < subdev; j++)
+        {
+            sprintf(dev_path, "/dev/spidev%d.%d", i, j);
+            if (stat(dev_path, &statbuf) == -1) {
+                ALOGE("path: %s, err: %d", dev_path, errno);
+                continue;
+            }
+
+            struct group *grp = getgrgid(statbuf.st_gid);
+            if (grp) {
+                if (strcmp("audioserver", grp->gr_name) == 0)
+                {
+                    return 0;
+                }
+            } else {
+                ALOGE("path: %s, con't find group", dev_path);
+            }
+        }
+    }
+
+    ALOGE("con't find spi device for audio");
+    return -ENODEV;
+}
 /*
  *  function: platform_adsp_init_spi
  *
  */
-static int platform_adsp_init_spi(const char *name)
+static int platform_adsp_init_spi()
 {
-    int spi_fd = -1;
-    int mode = SPI_MODE_0;
-    int speed_hz = 5000000;
-    int bits_per_word = 8;
+    int ret, spi_hd;
+    char dev_path[30];
 
-    spi_fd = open(name, O_RDWR);
-    if (spi_fd < 0) {
-        ALOGE("Error opening SPI device, ret: %d", spi_fd);
-        return -1;
+    ret = platform_adsp_find_spi(dev_path);
+    if (ret)
+        return ret;
+
+    {
+        int mode = SPI_MODE_0;
+        int speed_hz = 5000000;
+        int bits_per_word = 8;
+
+        ALOGD("%s, open spi device: %s", __FUNCTION__, dev_path);
+        spi_hd = open(dev_path, O_RDWR);
+        if (spi_hd < 0) {
+            ALOGE("Error opening SPI device, ret: %d", spi_hd);
+            return -1;
+        }
+
+        if (ioctl(spi_hd, SPI_IOC_WR_MODE, &mode) < 0 ||
+            ioctl(spi_hd, SPI_IOC_WR_BITS_PER_WORD, &bits_per_word) < 0 ||
+            ioctl(spi_hd, SPI_IOC_WR_MAX_SPEED_HZ, &speed_hz) < 0) {
+            ALOGE("Error configuring SPI device");
+            close(spi_hd);
+            return -1;
+        }
+
+        ALOGD("%s, spi device open success", __FUNCTION__);
     }
 
-    if (ioctl(spi_fd, SPI_IOC_WR_MODE, &mode) < 0 ||
-        ioctl(spi_fd, SPI_IOC_WR_BITS_PER_WORD, &bits_per_word) < 0 ||
-        ioctl(spi_fd, SPI_IOC_WR_MAX_SPEED_HZ, &speed_hz) < 0) {
-        ALOGE("Error configuring SPI device");
-        close(spi_fd);
-        return -1;
-    }
-
-    ALOGD("spi_fd :%d open success ",spi_fd);
-    return spi_fd;
+    return spi_hd;
 }
 
 /*
@@ -402,7 +445,7 @@ int platform_adsp_init(struct audio_device *adev)
     pthread_t thread_id;
 
     ALOGD("%s() ", __FUNCTION__);
-    ret = platform_adsp_init_spi(SPI_DEVICE_PATH);
+    ret = platform_adsp_init_spi();
     if (ret < 0)
         goto ERR;
 

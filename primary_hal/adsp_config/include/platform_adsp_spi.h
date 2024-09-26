@@ -19,18 +19,6 @@
 
 #include "../../audio_hw.h"
 
-#define SPI_DEVICE_PATH "/dev/spidev0.1"
-
-#ifdef RK3588
-#undef SPI_DEVICE_PATH
-#define SPI_DEVICE_PATH "/dev/spidev0.1"    // rk3588 spi0
-#endif
-
-#ifdef RK3576
-#undef SPI_DEVICE_PATH
-#define SPI_DEVICE_PATH "/dev/spidev1.0"  // rk3576 spi1
-#endif
-
 /*
  *  SPI2APB protocol
  *
