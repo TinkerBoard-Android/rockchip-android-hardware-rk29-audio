@@ -188,7 +188,7 @@ static struct pcm_config pcm_config_direct = {
 #define LOW_LATENCY_PERIOD_NUMBER 2
 
 struct pcm_config pcm_config_out_low_latency = {
-    .channels = 8,
+    .channels = 2,
     .rate = 48000,
     .period_size = LOW_LATENCY_PERIOD_SIZE,
     .period_count = LOW_LATENCY_PERIOD_NUMBER,
