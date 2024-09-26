@@ -184,7 +184,7 @@ static struct pcm_config pcm_config_direct = {
 #endif
 };
 
-#define LOW_LATENCY_PERIOD_SIZE 240
+#define LOW_LATENCY_PERIOD_SIZE 360
 #define LOW_LATENCY_PERIOD_NUMBER 2
 
 struct pcm_config pcm_config_out_low_latency = {
@@ -3126,7 +3126,7 @@ static int out_get_presentation_position(const struct audio_stream_out *stream,
     // not the total played since start.  The current behavior should be safe because the
     // cases where both cards are active are marginal.
     for (i = 0; i < SND_OUT_SOUND_CARD_MAX; i++)
-        if (out->pcm[i]) {
+        if (out->pcm[i] && (i != SND_OUT_SOUND_CARD_LOW_LATENCY)) {
             unsigned int avail;
             //ALOGD("===============%s,%d==============",__FUNCTION__,__LINE__);
             if (pcm_get_htimestamp(out->pcm[i], &avail, timestamp) == 0) {
@@ -3265,6 +3265,7 @@ static int out_stop(const struct audio_stream_out* stream)
     if (out->pcm[SND_OUT_SOUND_CARD_LOW_LATENCY]) {
        pcm_stop(out->pcm[SND_OUT_SOUND_CARD_LOW_LATENCY]);
        pcm_close(out->pcm[SND_OUT_SOUND_CARD_LOW_LATENCY]);
+       out->pcm[SND_OUT_SOUND_CARD_LOW_LATENCY] = NULL;
        out->playback_started = false;
     }
 
@@ -3975,6 +3976,7 @@ static int in_stop(const struct audio_stream_in* stream)
     if (in->pcm) {
        pcm_stop(in->pcm);
        pcm_close(in->pcm);
+       in->pcm = NULL;
        in->capture_started = false;
     }
 
@@ -4223,25 +4225,6 @@ static int adev_open_output_stream(struct audio_hw_device *dev,
         type = OUTPUT_LOW_LATENCY;
     }
 
-    if (address) {
-        out->address = calloc(strlen(address) + 1, sizeof(char));
-        strncpy((char *)out->address, address, strlen(address));
-
-        hashmapPut(adev->out_bus_stream_map, (void *)out->address, out);
-
-        /* TODO: read struct audio_gain from audio_policy_configuration */
-        out->gain_stage = (struct audio_gain) {
-            .min_value = -3200,
-            .max_value = 600,
-            .step_value = 100,
-        };
-        out->amplitude_ratio = 1.0;
-        ALOGD("%s Routing %s", __func__, out->address);
-    }
-
-    ALOGD("out->config.rate = %d, out->config.channels = %d out->config.format = %d",
-          out->config.rate, out->config.channels, out->config.format);
-
     out->stream.common.get_sample_rate = out_get_sample_rate;
     out->stream.common.set_sample_rate = out_set_sample_rate;
     out->stream.common.get_buffer_size = out_get_buffer_size;
@@ -4263,6 +4246,7 @@ static int adev_open_output_stream(struct audio_hw_device *dev,
     out->handle = handle;
     out->dev = adev;
 
+    out->mmap_noirq_mode = false;
     if (flags & AUDIO_OUTPUT_FLAG_MMAP_NOIRQ) {
         ALOGD("open mmap output");
         out->stream.start = out_start;
@@ -4270,7 +4254,27 @@ static int adev_open_output_stream(struct audio_hw_device *dev,
         out->stream.create_mmap_buffer = out_create_mmap_buffer;
         out->stream.get_mmap_position = out_get_mmap_position;
         out->playback_started = false;
+        out->mmap_noirq_mode = true;
     }
+
+    if (address && !out->mmap_noirq_mode) {
+        out->address = calloc(strlen(address) + 1, sizeof(char));
+        strncpy((char *)out->address, address, strlen(address));
+
+        hashmapPut(adev->out_bus_stream_map, (void *)out->address, out);
+
+        /* TODO: read struct audio_gain from audio_policy_configuration */
+        out->gain_stage = (struct audio_gain) {
+            .min_value = -3200,
+            .max_value = 600,
+            .step_value = 100,
+        };
+        out->amplitude_ratio = 1.0;
+        ALOGD("%s Routing %s", __func__, out->address);
+    }
+
+    ALOGD("out->config.rate = %d, out->config.channels = %d out->config.format = %d",
+          out->config.rate, out->config.channels, out->config.format);
 
     out->standby = true;
     out->nframes = 0;
@@ -4309,7 +4313,7 @@ static void adev_close_output_stream(struct audio_hw_device *dev,
     {
         struct stream_out *out = (struct stream_out *)stream;
         device_lock(out->dev);
-        if (out->address) {
+        if (out->address && !out->mmap_noirq_mode) {
             hashmapRemove(adev->out_bus_stream_map, (void *)out->address);
             free((void *)out->address);
         }
@@ -4327,6 +4331,7 @@ static void adev_close_output_stream(struct audio_hw_device *dev,
     }
 #endif
 
+    out_stop(stream);
     free(stream);
 }
 
@@ -4835,6 +4840,8 @@ static void adev_close_input_stream(struct audio_hw_device *dev,
         adev->voice_api = NULL;
     }
 #endif
+
+     in_stop(stream);
 
 #ifdef RK_DENOISE_ENABLE
     if (in->mDenioseState)

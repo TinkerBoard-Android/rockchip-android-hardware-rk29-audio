@@ -299,6 +299,7 @@ struct stream_out {
     struct audio_gain gain_stage;
     float amplitude_ratio;
     bool  playback_started;
+    bool  mmap_noirq_mode;
 };
 
 struct stream_in {
