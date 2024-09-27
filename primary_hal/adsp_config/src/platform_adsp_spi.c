@@ -34,41 +34,10 @@
 
 #define FIFO_NAME "/data/vendor/audio/spi_fifo"
 
-static int spi_fd = -1;
-static int fifo_fd_read = -1;
-static int fifo_fd_write = -1;
-
 #define AUDIO_MAX_INDEX         (38)
 #define AUDIO_MAX_VOLUME_TABLE  (100)
 
-float g_volume_table[101] = {
-    -80.0, -55.0, -53.0, -52.5, -52.0, -51.5, -51.0, -50.5, -50.0, -49.5,
-    -49.0, -48.5, -48.0, -47.5, -47.0, -46.5, -46.0, -45.5, -45.0, -44.5,
-    -44.0, -43.5, -43.0, -42.5, -42.0, -41.5, -41.0, -40.5, -40.0, -39.5,
-    -39.0, -38.5, -38.0, -37.5, -37.0, -36.5, -36.0, -35.5, -35.0, -34.5,
-    -34.0, -33.5, -33.0, -32.5, -32.0, -31.5, -31.0, -30.5, -30.0, -29.5,
-    -29.0, -28.5, -28.0, -27.5, -27.0, -26.5, -26.0, -25.5, -25.0, -24.5,
-    -24.0, -23.5, -23.0, -22.5, -22.0, -22.0, -22.0, -21.5, -21.0, -20.5,
-    -20.5, -20.5, -20.0, -19.5, -19.0, -19.0, -19.0, -18.5, -18.0, -17.5,
-    -17.5, -17.0, -16.5, -16.0, -16.0, -15.5, -15.0, -14.5, -14.5, -14.5,
-    -13.5, -13.0, -13.0, -12.5, -12.0, -11.5, -11.0, -10.5, -10.0, -9.5,
-    -9.0
-};
-
-//float g_volume_table[101] = {
-//    -80.0, -55.0, -54.5, -54.0, -53.5, -53.0, -52.5, -52.0, -51.5, -51.0,
-//    -50.5, -50.0, -49.5, -49.0, -48.5, -48.0, -47.5, -47.0, -46.5, -46.0,
-//    -45.5, -45.0, -44.5, -44.0, -43.5, -43.0, -42.5, -42.0, -41.5, -41.0,
-//    -40.5, -40.0, -39.5, -39.0, -38.5, -38.0, -37.5, -37.0, -36.5, -36.0,
-//    -35.5, -35.0, -34.5, -34.0, -33.5, -33.0, -32.5, -32.0, -31.5, -31.0,
-//    -30.5, -30.0, -29.5, -29.0, -28.5, -28.0, -27.5, -27.0, -26.5, -26.0,
-//    -25.5, -25.0, -24.5, -24.0, -23.5, -23.0, -22.5, -22.0, -21.5, -21.0,
-//    -20.5, -20.0, -19.5, -19.0, -18.5, -18.0, -17.5, -17.0, -16.5, -16.0,
-//    -15.5, -15.0, -14.5, -14.0, -13.5, -13.0, -12.5, -12.0, -11.5, -11.0,
-//    -10.5, -10.0, -9.5,  -9.0,  -8.5,  -8.0,  -7.5,  -7.0,  -6.5,  -6.0,
-//    -5.5
-//};
-
+struct audio_adsp_demo *ademo;
 
 int dump_hex(unsigned char *data, unsigned int length)
 {
@@ -93,97 +62,138 @@ int dump_hex(unsigned char *data, unsigned int length)
     return 0;
 }
 
-
-float db_to_linear(float db) {
-    return pow(10.0, (db / 20.0));
-}
-
-static struct audio_bus_ctls * platform_adsp_get_path_by_addr(const char *addr)
+static int platform_adsp_deinit(struct audio_adsp_demo *demo)
 {
-    unsigned int count, i;
 
-    count = sizeof(bus_table) / sizeof(bus_table[0]);
-    for (i= 0; i < count; i++)
+    if (demo)
     {
-        if (strcmp(bus_table[i].bus_name, addr) == 0)
+        if (demo->spi_hd != -1)
         {
-            return &bus_table[i];
+            close(demo->spi_hd);
+            demo->spi_hd = -1;
         }
-    }
 
-    return NULL;
-}
-
-static struct config_control* platform_adsp_get_ctl_by_type(
-                                                struct audio_bus_ctls *bus_ctls,
-                                                DSP_CONFIG_MODULE_TYPE type)
-{
-    unsigned int count, i;
-
-    count = bus_ctls->controls_count;
-    for (i = 0; i < count; i++)
-    {
-        if (bus_ctls->controls[i].module_type == type)
+        if (demo->w_ipc_hd != -1)
         {
-            return &bus_ctls->controls[i];
+            close(demo->w_ipc_hd);
+            demo->w_ipc_hd = -1;
         }
-    }
 
-    return NULL;
-}
-
-int platform_adsp_set_volume(struct audio_device *adev, const char *addr, int level)
-{
-    int index;
-    float dbgain, line;
-    struct audio_bus_ctls *audio_path;
-    struct config_control *audio_ctl;
-    struct audio_dsp_module_data pdata;
-
-    audio_path = platform_adsp_get_path_by_addr(addr);
-    if (audio_path == NULL)
-    {
-        ALOGE("%s(), invalid addr: %s", __FUNCTION__, addr);
-        return -ENXIO;
-    }
-
-    audio_ctl = platform_adsp_get_ctl_by_type(audio_path, DSP_CONFIG_MODULE_VOLUME);
-    if (audio_ctl == NULL)
-    {
-        ALOGE("%s(), can't find volume type", __FUNCTION__);
-        return -ENXIO;
-    }
-
-    index = (int32_t)(((float)level * AUDIO_MAX_VOLUME_TABLE) / AUDIO_MAX_INDEX);
-    dbgain = g_volume_table[index];
-    line = db_to_linear(dbgain);
-    *(float *)audio_ctl->data = line;
-
-    ALOGD("%s(), addr: %s, dbgain: %lf, linear: %lf", __FUNCTION__, addr, dbgain, line);
-
-    pdata.cmd = AUDIO_DSP_MODULE_CMD_WRITE;
-    pdata.pad = 0x00;
-    pdata.module_id = audio_ctl->module_id;
-    pdata.parameter_id = audio_ctl->parameter_id;
-    pdata.parameter_num = 1;
-    *(float *)pdata.data = *(float *)audio_ctl->data;
-    if (fifo_fd_write == -1) {
-        fifo_fd_write = open(FIFO_NAME, O_WRONLY | O_NONBLOCK);
-        if (fifo_fd_write == -1) {
-            ALOGD("Failed to fifo_fd_write FIFO: %s", strerror(errno));
-            return -ENXIO;
+        if (demo->r_ipc_hd != -1)
+        {
+            close(demo->r_ipc_hd);
+            demo->r_ipc_hd = -1;
         }
+
+        free(demo);
     }
 
-    ssize_t len = 0;
-    //dump_hex((unsigned char *)&pdata, sizeof(struct audio_dsp_module_data));
-    len = write(fifo_fd_write, (void *)&pdata, sizeof(struct audio_dsp_module_data));
     return 0;
+}
+
+static int platform_adsp_send_fifo(struct rkstudio_rpc_packet *packet)
+{
+    int ret = 0;
+
+    if (!ademo)
+        return -EINVAL;
+
+    if (ademo->w_ipc_hd <= 0)
+    {
+        ademo->w_ipc_hd = open(FIFO_NAME, O_WRONLY | O_NONBLOCK);
+        if (ademo->w_ipc_hd < 0)
+        {
+            ALOGE("failed open write fifo: %s", strerror(errno));
+            return ademo->w_ipc_hd;
+        }
+    }
+
+    ret = write(ademo->w_ipc_hd,
+            (void *) packet,
+            sizeof(struct rkstudio_rpc_packet));
+
+    return 0;
+}
+
+static int platform_adsp_recv_fifo(struct rkstudio_rpc_packet *packet)
+{
+    int ret = 0;
+
+    if (!ademo)
+        return -EINVAL;
+
+    if (ademo->r_ipc_hd <= 0)
+    {
+        ademo->r_ipc_hd = open(FIFO_NAME, O_RDONLY);
+        if (ademo->r_ipc_hd < 0)
+        {
+            ALOGE("failed open read fifo: %s", strerror(errno));
+            return ademo->r_ipc_hd;
+        }
+    }
+
+    ret = read(ademo->r_ipc_hd,
+            (void *) packet,
+            sizeof(struct rkstudio_rpc_packet));
+
+    return ret;
+}
+
+static int platform_adsp_get_audioBus_vol_id(const char *addr)
+{
+    if (strcmp(addr, BUS_NAME_MEDIA) == 0)
+        return AudioBus_Vol_Media_Bus;
+    else if (strcmp(addr, BUS_NAME_NAVIGATION) == 0)
+        return AudioBus_Vol_Nav_Bus;
+    else if (strcmp(addr, BUS_NAME_VOICE) == 0)
+        return AudioBus_Vol_Call_Bus;
+    else if (strcmp(addr, BUS_NAME_RING) == 0)
+        return AudioBus_Vol_Call_Bus;
+    else if (strcmp(addr, BUS_NAME_PHONE) == 0)
+        return AudioBus_Vol_Call_Bus;
+    else if (strcmp(addr, BUS_NAME_SYS_NOTIFICATION) == 0)
+        return AudioBus_Vol_Nav_Bus;
+
+    else if (strcmp(addr, BUS_NAME_ZONE_1) == 0)
+        return AudioBus_Vol_Zone_1_Bus;
+    else if (strcmp(addr, BUS_NAME_ZONE_2) == 0)
+        return AudioBus_Vol_Zone_2_Bus;
+    else if (strcmp(addr, BUS_NAME_ZONE_3) == 0)
+        return AudioBus_Vol_Zone_3_Bus;
+    else
+        return AudioBus_Vol_Media_Bus;
+
+}
+
+static int platform_adsp_get_audioBus_mute_id(const char *addr)
+{
+    if (strcmp(addr, BUS_NAME_MEDIA) == 0)
+        return AudioBus_Mute_Media_Bus;
+    else if (strcmp(addr, BUS_NAME_NAVIGATION) == 0)
+        return AudioBus_Mute_Nav_Bus;
+    else if (strcmp(addr, BUS_NAME_VOICE) == 0)
+        return AudioBus_Mute_Call_Bus;
+    else if (strcmp(addr, BUS_NAME_RING) == 0)
+        return AudioBus_Mute_Call_Bus;
+    else if (strcmp(addr, BUS_NAME_PHONE) == 0)
+        return AudioBus_Mute_Call_Bus;
+    else if (strcmp(addr, BUS_NAME_SYS_NOTIFICATION) == 0)
+        return AudioBus_Mute_Nav_Bus;
+
+    else if (strcmp(addr, BUS_NAME_ZONE_1) == 0)
+        return AudioBus_Mute_Zone_1_Bus;
+    else if (strcmp(addr, BUS_NAME_ZONE_2) == 0)
+        return AudioBus_Mute_Zone_2_Bus;
+    else if (strcmp(addr, BUS_NAME_ZONE_3) == 0)
+        return AudioBus_Mute_Zone_3_Bus;
+    else
+        return AudioBus_Mute_Media_Bus;
+
 }
 
 static int platform_adsp_subpackage_playload(
                                         unsigned char *payload,
-                                        struct audio_dsp_module_data *data,
+                                        struct rkstudio_rpc_packet *data,
                                         int data_size)
 {
     unsigned int i, j;
@@ -193,23 +203,23 @@ static int platform_adsp_subpackage_playload(
     {
         // subpacked header
         payload[cnt + 0] = data[i].cmd;
-        payload[cnt + 1] = data[i].pad;
+        payload[cnt + 1] = data[i].reserved;
 
-        payload[cnt + 2] = (unsigned char)(data[i].module_id) & 0xff;
-        payload[cnt + 3] = (unsigned char)(data[i].module_id >> 8) & 0xff;
+        payload[cnt + 2] = (unsigned char)(data[i].scene_id) & 0xff;
+        payload[cnt + 3] = (unsigned char)(data[i].scene_id >> 8) & 0xff;
 
-        payload[cnt + 4] = (unsigned char)(data[i].parameter_id) & 0xff;
-        payload[cnt + 5] = (unsigned char)(data[i].parameter_id >> 8) & 0xff;
+        payload[cnt + 4] = (unsigned char)(data[i].unite_id) & 0xff;
+        payload[cnt + 5] = (unsigned char)(data[i].unite_id >> 8) & 0xff;
 
-        payload[cnt + 6] = (unsigned char)(data[i].parameter_num) & 0xff;
-        payload[cnt + 7] = (unsigned char)(data[i].parameter_num >> 8) & 0xff;
+        payload[cnt + 6] = (unsigned char)(data[i].params_num) & 0xff;
+        payload[cnt + 7] = (unsigned char)(data[i].params_num >> 8) & 0xff;
 
-        for (j = 0; j < data[i].parameter_num; j++)
+        for (j = 0; j < data[i].params_num; j++)
         {
-            memcpy(&payload[cnt + 8], data[i].data, data[i].parameter_num * 4);
+            memcpy(&payload[cnt + 8], data[i].params_data, data[i].params_num * 4);
         }
 
-        cnt += (SUBPACKET_HEADER_SIZE + data[i].parameter_num * 4);
+        cnt += (SUBPACKET_HEADER_SIZE + data[i].params_num * 4);
     }
 
     return cnt;
@@ -217,7 +227,7 @@ static int platform_adsp_subpackage_playload(
 
 static int platform_adsp_package_playload(
                                     unsigned char *payload,
-                                    struct audio_dsp_module_data *data,
+                                    struct rkstudio_rpc_packet *data,
                                     int packet_cnt)
 {
     unsigned int length = 0;
@@ -265,8 +275,8 @@ static int platform_adsp_spi2apb_protocol_header(
 
     if (payload_size + header_size > total_size)
     {
-        ALOGD("Insufficient length! \n");
-        return -1;
+        ALOGE("Insufficient length!");
+        return -EINVAL;
     }
 
     memcpy(payload + header_size, payload, payload_size);
@@ -313,54 +323,18 @@ static int platform_adsp_spi2apb_protocol_header(
     unsigned int ret;
     struct spi_ioc_transfer tr;
 
-    // 1. send information
     tr.tx_buf = (unsigned long)request;
     tr.rx_buf = (unsigned long)reply;
     tr.len = request_size;
 
     ret = ioctl(spi_fd, SPI_IOC_MESSAGE(1), &tr);
     if (ret < 0) {
-        ALOGE("Error transmitting SPI data, ret: %d", ret);
-        close(spi_fd);
-        return -1;
+
+        ALOGE("transmitting spi data failed, ret: %d", ret);
+        return ret;
     }
+
     return 0;
-}
-
-/*
- *  function: platform_adsp_thread
- *
- */
-void* platform_adsp_thread(void* arg)
-{
-    int length;
-    int reply_size = 0;
-    int spi_fd = *((int *) arg);
-    struct audio_dsp_module_data pdata;
-    unsigned char tx_buffer[SPI2APB_BUFFER_SIZE] = {0};
-    unsigned char rx_buffer[SPI2APB_BUFFER_SIZE] = {0};
-
-    fifo_fd_read = open(FIFO_NAME, O_RDONLY);
-    if (fifo_fd_read == -1) {
-        ALOGD("Failed to open FIFO: %s", strerror(errno));
-        return NULL;
-    }
-    ALOGD("open success fd :%d", fifo_fd_read);
-
-    while (true)
-    {
-        ssize_t read_len = 0;
-        read_len = read(fifo_fd_read, (void *)&pdata, sizeof(struct audio_dsp_module_data));
-        //dump_hex((unsigned char *)&pdata, sizeof(struct audio_dsp_module_data));
-        length = platform_adsp_package_playload(tx_buffer, &pdata, 1);
-        length = platform_adsp_spi2apb_protocol_header(
-                    SPI2APB_CMD_WRITE, tx_buffer, length, SPI2APB_BUFFER_SIZE);
-
-        platform_adsp_spi2apb_transfer(spi_fd, length, tx_buffer, reply_size, rx_buffer);
-    }
-
-    close(fifo_fd_read);
-    return NULL;
 }
 
 static int platform_adsp_find_spi(char *dev_path)
@@ -396,10 +370,7 @@ static int platform_adsp_find_spi(char *dev_path)
     ALOGE("con't find spi device for audio");
     return -ENODEV;
 }
-/*
- *  function: platform_adsp_init_spi
- *
- */
+
 static int platform_adsp_init_spi()
 {
     int ret, spi_hd;
@@ -435,6 +406,120 @@ static int platform_adsp_init_spi()
     return spi_hd;
 }
 
+static int platform_adsp_init_fifo(struct audio_adsp_demo *demo)
+{
+
+    if (access(FIFO_NAME, F_OK) == 0) {
+         ALOGD("create fifo exit");
+        if (unlink(FIFO_NAME)  != 0) {
+            ALOGE("failed to delete existing fifo file");
+            return -EPERM;
+        }
+        ALOGD("existing fifo deleted success");
+    }
+
+    if (mkfifo(FIFO_NAME, S_IFIFO | 0666) != 0) {
+        ALOGE("failed create fifo: %s", strerror(errno));
+        return -ENOENT;
+    }
+
+    ademo->r_ipc_hd = -1;
+    ademo->w_ipc_hd = -1;
+
+    return 0;
+}
+
+void* platform_adsp_thread(void* arg)
+{
+    int length, ret, retry = 0;
+    int reply_size = 0;
+    struct rkstudio_rpc_packet packet;
+    unsigned char tx_buffer[SPI2APB_BUFFER_SIZE] = {0};
+    unsigned char rx_buffer[SPI2APB_BUFFER_SIZE] = {0};
+
+    while (true)
+    {
+        ret = platform_adsp_recv_fifo(&packet);
+        if (ret < 0)
+        {
+            if (retry >= 5)
+            {
+                ALOGE("retry read fifo failed, quit adsp thread");
+                break;
+            }
+
+            retry += 1;
+            continue;
+        }
+
+        retry = 0;
+        dump_hex((unsigned char *)&packet, sizeof(struct rkstudio_rpc_packet));
+        length = platform_adsp_package_playload(tx_buffer, &packet, 1);
+        length = platform_adsp_spi2apb_protocol_header(
+                    SPI2APB_CMD_WRITE, tx_buffer, length, SPI2APB_BUFFER_SIZE);
+
+        platform_adsp_spi2apb_transfer(ademo->spi_hd, length, tx_buffer, reply_size, rx_buffer);
+    }
+
+    if (ademo->r_ipc_hd != -1)
+    {
+        close(ademo->r_ipc_hd);
+        ademo->r_ipc_hd = -1;
+    }
+
+    return NULL;
+}
+
+
+/*
+ *  function: platform_adsp_set_Mute
+ *
+ */
+int platform_adsp_set_Mute(struct audio_device *adev, const char *addr, int inMute)
+{
+    AudioBus_Mute unite_id;
+    struct rkstudio_rpc_packet packet = {0};
+
+    unite_id = platform_adsp_get_audioBus_mute_id(addr);
+
+    packet.cmd = CMD_AUDIO_RPC_WRITE;
+    packet.reserved = 0x00;
+
+    packet.scene_id = Scene_ID_AudioBus_Mute;
+    packet.unite_id = unite_id;
+    packet.params_num = 1;
+    packet.params_data[0] = inMute;
+
+    ALOGD("%s, addr: %s, inMute: %d", __FUNCTION__, addr, inMute);
+    platform_adsp_send_fifo(&packet);
+    return 0;
+}
+
+/*
+ *  function: platform_adsp_set_volume
+ *
+ */
+int platform_adsp_set_volume(struct audio_device *adev, const char *addr, int level)
+{
+    AudioBus_Vol unite_id;
+    struct rkstudio_rpc_packet packet = {0};
+
+    unite_id = platform_adsp_get_audioBus_vol_id(addr);
+
+    packet.cmd = CMD_AUDIO_RPC_WRITE;
+    packet.reserved = 0x00;
+
+    packet.scene_id = Scene_ID_AudioBus_Vol;
+    packet.unite_id = unite_id;
+    packet.params_num = 1;
+    packet.params_data[0] = level;
+
+    ALOGD("%s, addr: %s, level: %d", __FUNCTION__, addr, level);
+    platform_adsp_send_fifo(&packet);
+    return 0;
+}
+
+
 /*
  *  function: platform_adsp_init
  *
@@ -444,38 +529,40 @@ int platform_adsp_init(struct audio_device *adev)
     int ret;
     pthread_t thread_id;
 
-    ALOGD("%s() ", __FUNCTION__);
-    ret = platform_adsp_init_spi();
+    ALOGD(ADSP_HAL_VERSION);
+
+    ademo = calloc(1, sizeof(struct audio_adsp_demo));
+    if (!ademo)
+        return -ENOMEM;
+
+    ademo->spi_hd = platform_adsp_init_spi();
+    if (ademo->spi_hd < 0)
+        goto ERR;
+
+    ret = platform_adsp_init_fifo(ademo);
     if (ret < 0)
         goto ERR;
 
-    spi_fd = ret;
+    ret = pthread_create(&thread_id, NULL, platform_adsp_thread, NULL);
+    if (ret != 0)
+        goto ERR;
 
-    if (access(FIFO_NAME, F_OK) == 0) {
-         ALOGD("create FIFO exit");
-        if (unlink(FIFO_NAME)  != 0) {
-            ALOGD("Error deleting existing FIFO");
-            return 0;
-        }
-        ALOGD("Existing FIFO deleted.\n");
-    }
-
-    if (mkfifo(FIFO_NAME, S_IFIFO | 0666) == -1) {
-        ALOGD("Failed to create FIFO: %s", strerror(errno));
-        return 0;
-    }
-
-    ret = pthread_create(&thread_id, NULL, platform_adsp_thread, (void *)&spi_fd);
-
+    return 0;
 ERR:
-    return ret;
+
+    platform_adsp_deinit(ademo);
+
+    return 0;
 }
 
+/*
+ *  function: platform_adsp_free
+ *
+ */
 int platform_adsp_free(struct audio_device *adev)
 {
-    int ret = 0;
 
-    return ret;
+    platform_adsp_deinit(ademo);
+    return 0;
 }
-
 

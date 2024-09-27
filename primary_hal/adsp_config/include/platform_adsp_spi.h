@@ -19,6 +19,8 @@
 
 #include "../../audio_hw.h"
 
+#define ADSP_HAL_VERSION "Audio DSP HAL Version: V1.1.0"
+
 /*
  *  SPI2APB protocol
  *
@@ -59,37 +61,18 @@
 #define PACKET_HEADER_SIZE      (0x04)
 #define SUBPACKET_HEADER_SIZE   (0x08)
 
-typedef enum {
+struct audio_adsp_demo
+{
 
-    RK_DSP_CORE_ID_DSP0 = 0x80,
-    RK_DSP_CORE_ID_DSP1 = 0x81,
-    RK_DSP_CORE_ID_DSP2 = 0x82,
-
-    RK_DSP_CMD_FLASH_CMD = 0x85,
-} RK_DSP_CMD;
-
-typedef enum {
-
-    AUDIO_DSP_MODULE_CMD_VERSION = 0x33,
-    AUDIO_DSP_MODULE_CMD_WRITE = 0x47,
-    AUDIO_DSP_MODULE_CMD_READ = 0x48,
-} AUDIO_DSP_MODULE_CMD;
-
-
-struct audio_dsp_module_data{
-
-    unsigned char cmd;
-    unsigned char pad;  // reserve, align
-    unsigned short module_id;
-    unsigned short parameter_id;
-    unsigned short parameter_num;
-    unsigned char data[120];
+    int spi_hd;
+    int r_ipc_hd;
+    int w_ipc_hd;
 };
 
 /*
  *  common API
  */
-
+int platform_adsp_set_Mute(struct audio_device *adev, const char *addr, int inMute);
 int platform_adsp_set_volume(struct audio_device *adev, const char *addr, int level);
 int platform_adsp_init(struct audio_device *adev);
 int platform_adsp_free(struct audio_device *adev);
