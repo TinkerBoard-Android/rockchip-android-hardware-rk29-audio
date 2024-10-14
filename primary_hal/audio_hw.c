@@ -1395,14 +1395,6 @@ static int start_output_stream(struct stream_out *out)
     struct dev_info *virtual_dev = NULL;
     // set defualt value to true for compatible with mid project
 
-    /*
-     * WORKAROUND: Do not open the same sound card with voice session's,
-     * because we have not supported for digital mix in libtinyalsa.
-     */
-    if (adev->mode == AUDIO_MODE_IN_CALL) {
-        return 0;
-    }
-
     out->disabled = false;
     read_out_sound_card(out);
 
