@@ -1356,6 +1356,7 @@ static int start_output_stream(struct stream_out *out)
     int ret = 0;
     int card = (int)SND_OUT_SOUND_CARD_UNKNOWN;
     int device = 0;
+    audio_devices_t route_device = 0;
     // set defualt value to true for compatible with mid project
 
     /*
@@ -1390,9 +1391,9 @@ static int start_output_stream(struct stream_out *out)
     }
 
     for (int i = 0; i < out->num_configs; ++i) {
-        ALOGD("%s: i = %d, device = 0x%x", __FUNCTION__, i, out->devices[i]);
+        ALOGD("%s: num_configs = %d, i = %d, device = 0x%x", __FUNCTION__, out->num_configs, i, out->devices[i]);
         if (out->devices[i] == AUDIO_DEVICE_OUT_AUX_DIGITAL) {
-            audio_devices_t route_device = out->devices[i];
+            route_device = out->devices[i];
             if (adev->owner[SOUND_CARD_HDMI] == NULL) {
                 card = adev->dev_out[SND_OUT_SOUND_CARD_HDMI].card;
                 device =adev->dev_out[SND_OUT_SOUND_CARD_HDMI].device;
@@ -1425,7 +1426,7 @@ static int start_output_stream(struct stream_out *out)
             out->devices[i] == AUDIO_DEVICE_OUT_WIRED_HEADSET ||
             out->devices[i] == AUDIO_DEVICE_OUT_WIRED_HEADPHONE ||
             out->devices[i] == AUDIO_DEVICE_OUT_BUS) {
-            audio_devices_t route_device = out->devices[i];
+            route_device = route_device | out->devices[i];
             route_pcm_card_open(adev->dev_out[SND_OUT_SOUND_CARD_SPEAKER].card, getRouteFromDevice(route_device));
             card = adev->dev_out[SND_OUT_SOUND_CARD_SPEAKER].card;
             device = adev->dev_out[SND_OUT_SOUND_CARD_SPEAKER].device;
@@ -1447,7 +1448,7 @@ static int start_output_stream(struct stream_out *out)
         }
 
         if (out->devices[i] == AUDIO_DEVICE_OUT_HDMI_ARC) {
-            audio_devices_t route_device = out->devices[i];
+            route_device = out->devices[i];
             route_pcm_card_open(adev->dev_out[SND_OUT_SOUND_CARD_HDMI_ARC].card, getRouteFromDevice(route_device));
             card = adev->dev_out[SND_OUT_SOUND_CARD_HDMI_ARC].card;
             device = adev->dev_out[SND_OUT_SOUND_CARD_HDMI_ARC].device;
