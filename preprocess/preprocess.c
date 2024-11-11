@@ -23,13 +23,10 @@
 #include <utils/Timers.h>
 #include <audio_utils/primitives.h>
 #include "preprocess.h"
-#include "aec.h"
-#include "bf.h"
-#include "rx.h"
 #include "algo.h"
 #include "aloop.h"
-#include "ref.h"
 #include "swloop.h"
+#include "desc.h"
 #include "profile.h"
 
 //------------------------------------------------------------------------------
@@ -118,33 +115,10 @@ struct preproc_session {
 //------------------------------------------------------------------------------
 
 static const effect_descriptor_t *descriptors[PREPROC_NUM_EFFECTS] = {
-    &aec_normal_descriptor,
-    &aec_delay_descriptor,
-    &aec_array_reset_descriptor,
-    &bf_fast_aec_descriptor,
-    &bf_wakeup_descriptor,
-    &bf_dereverb_descriptor,
-    &bf_nlp_descriptor,
-    &bf_aes_descriptor,
-    &bf_agc_descriptor,
-    &bf_anr_descriptor,
-    &bf_gsc_descriptor,
-    &bf_gsc_method_descriptor,
-    &bf_fix_descriptor,
-    &bf_dtd_descriptor,
-    &bf_cng_descriptor,
-    &bf_eq_descriptor,
-    &bf_chn_select_descriptor,
-    &bf_howling_descriptor,
-    &bf_doa_descriptor,
-    &bf_wind_descriptor,
-    &bf_ainr_descriptor,
-    &rx_anr_descriptor,
-    &rx_howling_descriptor,
-    &ref_hw_descriptor,
-    &ref_sw_dlp_descriptor,
-    &ref_sw_alp_playback_descriptor,
-    &ref_sw_alp_capture_descriptor,
+    &preproc_without_ref_descriptor,
+    &preproc_with_ref_interleaved_descriptor,
+    &preproc_with_ref_separated_descriptor,
+    &preproc_ref_cache_descriptor,
 };
 
 //------------------------------------------------------------------------------
@@ -165,9 +139,8 @@ static uint32_t uuid_to_proc_id(const effect_uuid_t *uuid)
 
 static bool has_reverse_stream(uint32_t proc_id)
 {
-    if (proc_id == PREPROC_AEC_NORMAL ||
-        proc_id == PREPROC_AEC_DELAY ||
-        proc_id == PREPROC_AEC_ARRAY_RESET) {
+    if (proc_id == PREPROC_WITH_REF_INTERLEAVED ||
+        proc_id == PREPROC_WITH_REF_SEPARATED) {
         return true;
     }
 
@@ -355,13 +328,13 @@ static int session_release_effect(struct preproc_session *session, struct prepro
     if (effect_release(effect))
         ALOGW("failed to release proc ID %d", effect->proc_id);
 
-    if (effect->proc_id == PREPROC_REF_SW_ALP_PLAYBACK) {
+    if (effect->proc_id == PREPROC_REF_CACHE) {
 #ifdef PREPROC_ENABLE_ALOOP
         aloop_release_playback();
 #else
         swloop_release_playback();
 #endif
-    } else if (effect->proc_id == PREPROC_REF_SW_ALP_CAPTURE) {
+    } else if (effect->proc_id == PREPROC_WITH_REF_SEPARATED) {
 #ifdef PREPROC_ENABLE_ALOOP
         aloop_release_capture();
 #else
@@ -385,7 +358,7 @@ static int session_set_config(struct preproc_session *session, effect_config_t *
     uint32_t in_channel_count = audio_channel_count_from_in_mask(config->inputCfg.channels);
     uint32_t out_channel_count = audio_channel_count_from_in_mask(config->outputCfg.channels);
 
-    if (effect->proc_id == PREPROC_REF_SW_ALP_PLAYBACK) {
+    if (effect->proc_id == PREPROC_REF_CACHE) {
         in_channel_count = audio_channel_count_from_out_mask(config->inputCfg.channels);
         out_channel_count = audio_channel_count_from_out_mask(config->outputCfg.channels);
     } else {
@@ -421,7 +394,7 @@ static void session_get_config(struct preproc_session *session, effect_config_t 
     config->inputCfg.format = AUDIO_FORMAT_PCM_16_BIT;
     config->outputCfg.format = AUDIO_FORMAT_PCM_16_BIT;
 
-    if (effect->proc_id == PREPROC_REF_SW_ALP_PLAYBACK) {
+    if (effect->proc_id == PREPROC_REF_CACHE) {
         config->inputCfg.channels = audio_channel_out_mask_from_count(session->in_channel_count);
         config->outputCfg.channels = audio_channel_out_mask_from_count(session->out_channel_count);
     } else {
@@ -468,7 +441,7 @@ static void session_get_reverse_config(struct preproc_session *session, effect_c
     config->inputCfg.samplingRate = config->outputCfg.samplingRate = session->sampling_rate;
     config->inputCfg.format = config->outputCfg.format = AUDIO_FORMAT_PCM_16_BIT;
 
-    if (effect->proc_id == PREPROC_REF_SW_ALP_PLAYBACK) {
+    if (effect->proc_id == PREPROC_REF_CACHE) {
         config->inputCfg.channels = audio_channel_out_mask_from_count(session->rev_channel_count);
         config->outputCfg.channels = audio_channel_out_mask_from_count(session->rev_channel_count);
     } else {
@@ -595,7 +568,7 @@ static int preproc_fx_process(effect_handle_t self, audio_buffer_t *input, audio
     }
 
     if (session->state == PREPROC_SESSION_STATE_CONFIG) {
-        if (session->enabled_msk & BIT(PREPROC_REF_SW_ALP_PLAYBACK)) {
+        if (session->enabled_msk & BIT(PREPROC_REF_CACHE)) {
 #ifdef PREPROC_ENABLE_ALOOP
             aloop_init_playback(session->sampling_rate, session->in_channel_count,
                                 input->frameCount);
@@ -604,7 +577,7 @@ static int preproc_fx_process(effect_handle_t self, audio_buffer_t *input, audio
                                  input->frameCount);
 #endif
         } else {
-            if (session->enabled_msk & BIT(PREPROC_REF_SW_ALP_CAPTURE)) {
+            if (session->enabled_msk & BIT(PREPROC_WITH_REF_SEPARATED)) {
                 /*
                  * FIXME: The reverse channels can be different when the aloop
                  * playback is bound to an USB output device. The primary output
@@ -620,19 +593,12 @@ static int preproc_fx_process(effect_handle_t self, audio_buffer_t *input, audio
 #endif
             }
 
-            if (session->enabled_msk & (BIT(PREPROC_AEC_NORMAL) |
-                                        BIT(PREPROC_AEC_DELAY) |
-                                        BIT(PREPROC_AEC_ARRAY_RESET))) {
-                if (!(session->enabled_msk & (BIT(PREPROC_REF_HW) |
-                                              BIT(PREPROC_REF_SW_DLP) |
-                                              BIT(PREPROC_REF_SW_ALP_CAPTURE)))) {
-                    /* We must specify one of the reference type. */
-                    ALOGW("%s: the reverse stream has not been sourced from anywhere", __func__);
-                }
-
+            if (session->enabled_msk & (BIT(PREPROC_WITH_REF_INTERLEAVED) |
+                                        BIT(PREPROC_WITH_REF_SEPARATED))) {
                 if (!session->rev_channel_count) {
-                    /* We must specify the reverse channel. */
-                    ALOGW("%s: there is none reverse channel", __func__);
+                    /* We must specify the number of reference channel. */
+                    ALOGW("%s: there is no reference channel", __func__);
+                    return -EINVAL;
                 }
             }
 
@@ -659,7 +625,7 @@ static int preproc_fx_process(effect_handle_t self, audio_buffer_t *input, audio
         /* Mark to be processed. */
         effect->session->processed_msk = 0;
 
-        if (session->enabled_msk & BIT(PREPROC_REF_SW_ALP_PLAYBACK)) {
+        if (session->enabled_msk & BIT(PREPROC_REF_CACHE)) {
 #ifdef PREPROC_ENABLE_ALOOP
             /* Cache the output stream to aloop. */
             aloop_cache_buffer(input);
@@ -667,7 +633,7 @@ static int preproc_fx_process(effect_handle_t self, audio_buffer_t *input, audio
             swloop_cache_buffer(input);
 #endif
         } else {
-            if (session->enabled_msk & BIT(PREPROC_REF_SW_ALP_CAPTURE)) {
+            if (session->enabled_msk & BIT(PREPROC_WITH_REF_SEPARATED)) {
                 audio_buffer_t reference;
 
                 reference.frameCount = input->frameCount;

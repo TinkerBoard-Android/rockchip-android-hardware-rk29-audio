@@ -6,15 +6,15 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-#define NUM_CHANNEL					 8
-#define NUM_REF_CHANNEL              1
+#define NUM_CHANNEL					 4
+#define NUM_REF_CHANNEL              2
 #define NUM_DROP_CHANNEL             0
 #define REF_POSITION				 1
 	//static short Array[NUM_SRC_CHANNEL] = { 9,7,5,3,2,4,6,8 }
 	//static short Array[NUM_CHANNEL] = {2, 3, 0, 1}; //src first, ref second
-	//static short Array[NUM_CHANNEL] = { 0, 1, 3, 2 };// , 4, 5 };
+	static short Array[NUM_CHANNEL] = { 0, 1, 2, 4 };// , 4, 5 };
 	//static short Array[NUM_CHANNEL] = { 10, 3, 11, 2, 4, 13, 5, 12, 0, 1, 6, 7, 8, 9, 14, 15};
-	static short Array[NUM_CHANNEL] = { 6, 7, 2, 3, 4, 5, 0, 1};
+	//static short Array[NUM_CHANNEL] = { 6, 7, 2, 3, 4, 5, 0, 1};
 	//static short Array[NUM_CHANNEL] = { 4, 13, 5, 12, 10, 3, 11, 2, 0, 1, 6, 7, 8, 9 ,14, 15};//8mic + 8ref,drop last 6ref
 
 	//Array[NUM_SRC_CHANNEL] = { 2,3,4,5,6,7};
@@ -115,6 +115,11 @@ extern "C" {
 		EN_RX_HOWLING = 1 << 1,
 		EN_RX_AGC = 1 << 2,
 	} RkaudioRxEnable;
+
+	typedef enum RKAUDIOExtInfo_
+	{
+		EXTINFO_SED_RESULT = 0,
+	} RKAUDIOExtInfo;
 	/*****************************************/
 
 	/* Set the three Main Para which used to initialize the AEC,BF and RX*/
@@ -317,6 +322,7 @@ extern "C" {
 		short			speech_eq;
 		int				eq_frqs_hz[11];
 		float			eq_gains[11];
+		char*			model_path;
 	}RKAinrParam;
 	/*************** TX ***************/
 
@@ -735,6 +741,12 @@ extern "C" {
 	void rkaudio_asr_set_param(float min, float max, float keep);
 	int rkaudio_rknn_path_set(char* asr_rknn_path_, char* kws_rknn_path_, char* dns_rknn_path_);
 	void rkaudio_param_deinit(void* param_);
+
+	int rkaudio_extinfo_get(void* st_ptr, int type, void *info);
+	int rkaudio_extinfo_set(void* st_ptr, int type, int info);
+
+	int rkaudio_ainr_set_level(void* st_ptr, int level);
+	int rkaudio_ainr_set_enable(void* st_ptr, int enable);
 #ifdef __cplusplus
 }
 #endif
