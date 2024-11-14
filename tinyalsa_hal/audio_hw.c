@@ -818,6 +818,7 @@ static bool get_specified_out_dev(struct dev_info *devinfo,
     int score  = 0;
     int better = devinfo->score;
     int index = -1;
+    bool info_exist = false;
 
     /* parse card id */
     if (!match)
@@ -837,10 +838,10 @@ static bool get_specified_out_dev(struct dev_info *devinfo,
     if (!match[index].cid)
         return false;
 
+    devinfo->card = card;
+    devinfo->device = 0;
+    devinfo->score  = better;
     if (!match[index].did) { /* no exist dai info, exit */
-        devinfo->card = card;
-        devinfo->device = 0;
-        devinfo->score  = better;
         ALOGD("%s card, got card=%d,device=%d", devinfo->id,
               devinfo->card, devinfo->device);
         return true;
@@ -852,6 +853,7 @@ static bool get_specified_out_dev(struct dev_info *devinfo,
         if (access(str_device, 0)) {
             continue;
         }
+        info_exist = true;
         file = fopen(str_device, "r");
         if (!file) {
             ALOGD("Could reading %s property", str_device);
@@ -872,10 +874,16 @@ static bool get_specified_out_dev(struct dev_info *devinfo,
             devinfo->score  = better;
             ALOGD("%s card, got card=%d,device=%d", devinfo->id,
                   devinfo->card, devinfo->device);
+            return true;
+        }
+    }
+    if (info_exist) {
+        return false;
+    } else {
+        ALOGD("%s card, got card=%d,device=%d(default)", devinfo->id,
+              devinfo->card, devinfo->device);
         return true;
     }
-    }
-    return false;
 }
 
 static bool get_specified_in_dev(struct dev_info *devinfo,
