@@ -1798,10 +1798,17 @@ static int start_input_stream(struct stream_in *in)
     } else {
         ALOGD("open build mic");
         in->config = &pcm_config_in;
-        card = adev->dev_in[SND_IN_SOUND_CARD_MIC].card;
-        device =  adev->dev_in[SND_IN_SOUND_CARD_MIC].device;
+        if (in->address == NULL) {
+            card = adev->dev_in[SND_IN_SOUND_CARD_MIC].card;
+            device =  adev->dev_in[SND_IN_SOUND_CARD_MIC].device;
+        } else {
+            card = SND_OUT_VIRTUAL_CARD_SPEAKER;
+            device = SND_IN_VIRTUAL_NODE_MIC_0;
+        }
 
         if (card != SND_IN_SOUND_CARD_UNKNOWN) {
+            ALOGD("%s: card = %d, device = 0x%x, addr: %s", __FUNCTION__, card, device, in->address);
+
             route_pcm_card_open(card, getRouteFromDevice(in->device | AUDIO_DEVICE_BIT_IN));
             in->pcm = pcm_open(card, device, PCM_IN | PCM_MONOTONIC, in->config);
         }
@@ -4671,15 +4678,15 @@ static int adev_open_input_stream(struct audio_hw_device *dev,
                                   struct audio_config *config,
                                   struct audio_stream_in **stream_in,
                                   audio_input_flags_t flags,
-                                  const char *address __unused,
+                                  const char *address,
                                   audio_source_t source __unused)
 {
     struct audio_device *adev = (struct audio_device *)dev;
     struct stream_in *in;
     int ret;
 
-    ALOGD("audio hal adev_open_input_stream devices = 0x%x, flags = %d, config->samplerate = %d,config->channel_mask = %x",
-           devices, flags, config->sample_rate,config->channel_mask);
+    ALOGD("audio hal adev_open_input_stream devices = 0x%x, flags = %d, samplerate = %d, channel_mask = %x, address = %s",
+           devices, flags, config->sample_rate,config->channel_mask, address);
 
     *stream_in = NULL;
 #ifdef ALSA_IN_DEBUG
@@ -4777,6 +4784,13 @@ static int adev_open_input_stream(struct audio_hw_device *dev,
         goto out;
     }
 
+    if (address) {
+        in->address = calloc(strlen(address) + 1, sizeof(char));
+        strncpy((char *)in->address, address, strlen(address));
+
+        ALOGE("%s Routing %s", __func__, in->address);
+    }
+
 #ifdef AUDIO_3A
     ALOGD("voice process has opened, try to create voice process!");
     adev->voice_api = rk_voiceprocess_create(DEFAULT_PLAYBACK_SAMPLERATE,
@@ -4840,6 +4854,11 @@ static void adev_close_input_stream(struct audio_hw_device *dev,
         rkdenoise_destroy(in->mDenioseState);
     in->mDenioseState = NULL;
 #endif
+
+    if (in->address) {
+        free((void *)in->address);
+    }
+
     free(in->buffer);
     free(stream);
 }
