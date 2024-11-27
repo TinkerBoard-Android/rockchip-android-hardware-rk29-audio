@@ -149,15 +149,15 @@ const struct config_control es8388_main_mic_capture_controls[] = {
     },
     {
         .ctl_name = "Left Channel Capture Volume",
-        .int_val = {3},
+        .int_val = {8},
     },
     {
         .ctl_name = "Right Channel Capture Volume",
-        .int_val = {3},
+        .int_val = {8},
     },
     {
-        .ctl_name = "Right PGA Mux",
-        .str_val = "DifferentialR",
+        .ctl_name = "ADC Data Select",
+        .int_val = 1,
     },
     {
         .ctl_name = "Left PGA Mux",
@@ -180,19 +180,19 @@ const struct config_control es8388_hands_free_mic_capture_controls[] = {
     },
     {
         .ctl_name = "Left Channel Capture Volume",
-        .int_val = {3},
+        .int_val = {8},
     },
     {
         .ctl_name = "Right Channel Capture Volume",
-        .int_val = {3},
+        .int_val = {8},
+    },
+    {
+        .ctl_name = "ADC Data Select",
+        .int_val = 2,
     },
     {
         .ctl_name = "Right PGA Mux",
         .str_val = "DifferentialR",
-    },
-    {
-        .ctl_name = "Left PGA Mux",
-        .str_val = "DifferentialL",
     },
     {
         .ctl_name = "Differential Mux",
