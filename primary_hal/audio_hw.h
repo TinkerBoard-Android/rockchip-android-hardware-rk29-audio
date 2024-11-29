@@ -124,6 +124,8 @@
 #define SND_OUT_VIRTUAL_NODE_SPEAKER_6 (6)      // Screen_2
 #define SND_OUT_VIRTUAL_NODE_SPEAKER_7 (7)      // Screen_3
 
+#define SND_IN_VIRTUAL_NODE_MIC_0      (0)     // APP record
+
 #define ARRAY_SIZE(a) (sizeof(a) / sizeof((a)[0]))
 
 enum output_type {
@@ -334,6 +336,8 @@ struct stream_in {
     uint32_t channel_flag;
     int start_checkcount;
     uint64_t frames_read;
+
+    const char *address;
 
     audio_io_handle_t handle; // Unique identifier for a stream
     audio_patch_handle_t patch_handle; // Patch handle for this stream
