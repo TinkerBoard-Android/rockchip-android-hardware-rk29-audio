@@ -297,7 +297,7 @@ int iec958_init(rk_iec958 *iec, int samplerate, int channel, bool isPcm) {
         0,  // bit8~bit15
         0,  // Byte2 source and channel bit16~bit23
         IEC958_AES3_CON_FS_48000,  // bit24~bit31
-        IEC958_AES4_CON_BITS24,
+        IEC958_AES4_CON_BITS16,
     };
 
     if (iec == NULL)
