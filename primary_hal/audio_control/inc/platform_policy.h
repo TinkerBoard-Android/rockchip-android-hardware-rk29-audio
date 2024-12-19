@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2012 The Android Open Source Project
+ * Copyright (C) 2024 The Android Open Source Project
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -13,15 +13,17 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-/**
- * @file rk2118_config.h
- * @brief
- * @author  RkAudio
- * @version 1.0.0
- * @date 2024-05-5
- */
-#ifndef _RK2118_CONFIG_H_
-#define _RK2118_CONFIG_H_
+
+#ifndef __PLATFORM_POLICY_H__
+#define __PLATFORM_POLICY_H__
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <errno.h>
+
+#define ADSP_HAL_VERSION "Audio DSP HAL Version: V1.2.0"
+
+#define FIFO_NAME "/data/vendor/audio/spi_fifo"
 
 #define BUS_NAME_MEDIA              "bus0_media_out"
 #define BUS_NAME_NAVIGATION         "bus1_navigation_out"
@@ -33,6 +35,8 @@
 #define BUS_NAME_ZONE_1             "bus100_audio_zone_1"
 #define BUS_NAME_ZONE_2             "bus200_audio_zone_2"
 #define BUS_NAME_ZONE_3             "bus300_audio_zone_3"
+
+#define SPI2APB_BUFFER_SIZE     (256)
 
 #define RK_DSP_CORE_ID_DSP0     (0x80)
 #define RK_DSP_CORE_ID_DSP1     (0x81)
@@ -46,63 +50,29 @@
 
 #define CMD_AUDIO_RPC_ARGS_MAX  (0x20)
 
-typedef enum
+#define PACKET_HEADER_SIZE      (0x04)
+#define SUBPACKET_HEADER_SIZE   (0x08)
+
+typedef struct
 {
-    AudioBus_Vol_Media_Bus = 0,
-    AudioBus_Vol_Nav_Bus = 1,
-    AudioBus_Vol_Sys_Bus = 2,
-    AudioBus_Vol_Call_Bus = 3,
-    AudioBus_Vol_Zone_1_Bus = 4,
-    AudioBus_Vol_Zone_2_Bus = 5,
-    AudioBus_Vol_Zone_3_Bus = 6,
 
-    AudioBus_Vol_Max,
-} AudioBus_Vol;
+    int32_t r_ipc_hd;
+    int32_t w_ipc_hd;
+} audio_dsp_ctl;
 
-typedef enum
+typedef struct
 {
-    AudioBus_Mute_Media_Bus = 0,
-    AudioBus_Mute_Nav_Bus = 1,
-    AudioBus_Mute_Sys_Bus = 2,
-    AudioBus_Mute_Call_Bus = 3,
-    AudioBus_Mute_Zone_1_Bus = 4,
-    AudioBus_Mute_Zone_2_Bus = 5,
-    AudioBus_Mute_Zone_3_Bus = 6,
-
-    AudioBus_Mute_Max,
-} AudioBus_Mute;
-
-typedef enum
-{
-    Route_Paths_Media_Path = 0,
-    Route_Paths_Nav_Path = 1,
-    Route_Paths_Sys_Path = 2,
-    Route_Paths_Call_Path = 3,
-
-    Route_Paths_Max,
-} Route_Paths;
-
-typedef enum
-{
-    Scene_ID_Invalid = 0,
-
-    Scene_ID_AudioBus_Vol = 1,
-    Scene_ID_AudioBus_Mute = 2,
-    Scene_ID_Mic_Mute = 3,
-    Scene_ID_Route_Path = 4,
-} Scene_ID;
-
-
-struct rkstudio_rpc_packet
-{
-    uint8_t cmd;
+    uint8_t command;
     uint8_t reserved;
     uint16_t scene_id;
     uint16_t unite_id;
 
     uint16_t params_num;
     uint32_t params_data[CMD_AUDIO_RPC_ARGS_MAX];
-};
+} rkstudio_rpc_packet;
 
+int32_t platform_policy_init(void);
+int32_t platform_policy_deinit(void);
 
-#endif // _RK2118_CONFIG_H_
+#endif //__PLATFORM_POLICY_H__
+

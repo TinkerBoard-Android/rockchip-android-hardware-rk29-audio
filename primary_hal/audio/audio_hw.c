@@ -67,7 +67,7 @@
 #include "audio_hw_hfp.h"
 #endif
 #ifdef SUPPORT_AUDIO_ADSP_RK2118
-#include "adsp_config/include/platform_adsp_spi.h"
+#include "adsp_config/include/platform_control.h"
 #endif
 #ifdef SUPPORT_AUDIO_ADSP_RK3308
 #include "adsp_config/include/platform_adsp.h"
@@ -78,6 +78,8 @@
 #include <fcntl.h>
 #include <ctype.h>
 #include <math.h>
+#include <linux/gpio.h>
+
 #define SNDRV_CARDS 8
 #define SNDRV_DEVICES 8
 
@@ -4890,9 +4892,6 @@ static int adev_close(hw_device_t *device)
     //audio_route_free(adev->ar);
     route_uninit();
 
-#ifdef SUPPORT_AUDIO_ADSP
-    platform_adsp_free(adev);
-#endif
     free(device);
     return 0;
 }
@@ -5107,7 +5106,7 @@ static int adev_set_audio_port_config(struct audio_hw_device *dev,
                         out->gain_stage.step_value;
 
 #ifdef SUPPORT_AUDIO_ADSP
-        platform_adsp_set_volume(adev, bus_address, gainIndex);
+        platform_control_set_volume( bus_address, gainIndex);
 #else
         platform_software_set_volume(out, config);
 #endif
@@ -5224,11 +5223,6 @@ static int adev_open(const hw_module_t* module, const char* name,
     adev->eq_drc_api = NULL;
 #endif
     *device = &adev->hw_device.common;
-
-#ifdef SUPPORT_AUDIO_ADSP
-    platform_adsp_init(adev);
-#endif
-
 
     adev->bt_wb_speech_enabled = false;
     adev->bt_sco_reroute = 0;
