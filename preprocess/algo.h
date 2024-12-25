@@ -21,6 +21,7 @@
 
 struct algo {
     void *handle;
+    RKAUDIOParam param;
     FILE *fd_input;
     FILE *fd_output;
     unsigned int channels;
