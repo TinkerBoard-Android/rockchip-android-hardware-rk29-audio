@@ -234,10 +234,10 @@ static int platform_upgrade_enter_maskroom()
 {
     ALOGI("%s\n", __FUNCTION__);
 
-    platform_upgrade_gpio_direction(MASKROOM_PIN, "out");
+    platform_upgrade_gpio_direction(BOOT_PIN, "out");
     platform_upgrade_gpio_direction(RESET_PIN, "out");
 
-    platform_upgrade_gpio_value(MASKROOM_PIN, 1);
+    platform_upgrade_gpio_value(BOOT_PIN, 1);
     platform_upgrade_gpio_value(RESET_PIN, 0);
     usleep(10 * 1000);
     platform_upgrade_gpio_value(RESET_PIN, 1);
@@ -251,10 +251,10 @@ static int platform_upgrade_reset_platform()
 {
     ALOGI("%s\n", __FUNCTION__);
 
-    platform_upgrade_gpio_direction(MASKROOM_PIN, "out");
+    platform_upgrade_gpio_direction(BOOT_PIN, "out");
     platform_upgrade_gpio_direction(RESET_PIN, "out");
 
-    platform_upgrade_gpio_value(MASKROOM_PIN, 0);
+    platform_upgrade_gpio_value(BOOT_PIN, 0);
     platform_upgrade_gpio_value(RESET_PIN, 0);
     usleep(10 * 1000);
     platform_upgrade_gpio_value(RESET_PIN, 1);

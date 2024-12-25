@@ -57,8 +57,16 @@
 #define BOOT_IS_READY           0x0471
 #define WRITE_FLASH_DONE        0x0000
 
-#define MASKROOM_PIN            (132)
+#if defined(BOARD_RK3588)
+#define BOOT_PIN                (77)
+#define RESET_PIN               (135)
+#elif defined(BOARD_RK3576)
+#define BOOT_PIN                (132)
 #define RESET_PIN               (130)
+#else
+#define BOOT_PIN                (0)
+#define RESET_PIN               (0)
+#endif
 
 #define OTA_PKT_DATA_BYTES      (64 * 1024)
 #define OTA_PKT_HDR_BYTES       (12)

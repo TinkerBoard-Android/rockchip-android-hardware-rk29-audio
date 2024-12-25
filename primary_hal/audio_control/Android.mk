@@ -37,6 +37,16 @@ LOCAL_C_INCLUDES += \
 LOCAL_HEADER_LIBRARIES += libhardware_headers
 LOCAL_CFLAGS := -Wno-unused-parameter
 
+#
+# board info
+#
+ifeq ($(strip $(TARGET_BOARD_PLATFORM)),rk3588)
+    LOCAL_CFLAGS += -DBOARD_RK3588
+endif
+ifeq ($(strip $(TARGET_BOARD_PLATFORM)),rk3576)
+    LOCAL_CFLAGS += -DBOARD_RK3576
+endif
+
 LOCAL_SHARED_LIBRARIES := \
             liblog \
             libcutils
