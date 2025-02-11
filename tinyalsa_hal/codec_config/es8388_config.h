@@ -157,7 +157,7 @@ const struct config_control es8388_main_mic_capture_controls[] = {
     },
     {
         .ctl_name = "ADC Data Select",
-        .int_val = 1,
+        .int_val = {1},
     },
     {
         .ctl_name = "Left PGA Mux",
@@ -188,7 +188,7 @@ const struct config_control es8388_hands_free_mic_capture_controls[] = {
     },
     {
         .ctl_name = "ADC Data Select",
-        .int_val = 2,
+        .int_val = {2},
     },
     {
         .ctl_name = "Right PGA Mux",
