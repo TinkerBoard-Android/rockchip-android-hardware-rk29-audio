@@ -346,13 +346,6 @@ enum {
     HBR,
 };
 
-struct route_config {
-    const char * const output_route;
-    const char * const input_route;
-    const char * const output_off;
-    const char * const input_off;
-};
-
 static void do_out_standby(struct stream_out *out);
 #endif
 
