@@ -539,6 +539,8 @@ static int voice_parse_stream_quirks(struct voice_stream *stream, struct stream_
             stream->quirks |= VOICE_STREAM_CHANNEL_MONO_RIGHT;
         else if (!strcmp(token, "VOICE_STREAM_OUTGOING"))
             stream->quirks |= VOICE_STREAM_OUTGOING;
+        else if (!strcmp(token, "VOICE_STREAM_INCOMING"))
+            stream->quirks |= VOICE_STREAM_INCOMING;
         else {
             ALOGE("unknown quirks %s", token);
             return -EINVAL;

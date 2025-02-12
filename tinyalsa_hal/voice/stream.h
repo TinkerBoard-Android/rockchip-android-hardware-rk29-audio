@@ -34,6 +34,9 @@
 /* Stream is outgoing */
 #define VOICE_STREAM_OUTGOING               (0x01 << 2)
 
+/* Stream is incoming */
+#define VOICE_STREAM_INCOMING               (0x01 << 3)
+
 struct audio_device;
 struct voice_session;
 
