@@ -263,12 +263,10 @@ fail:
         resampler_data = NULL;
     }
 
-
     if (up_in_fp != 0) {
         fclose(up_in_fp);
         up_in_fp = NULL;
     }
-
 
     if (up_out_fp != 0) {
         fclose(up_out_fp);
@@ -276,6 +274,7 @@ fail:
     }
 
     ALOGD("%s out\n", __func__);
+    pthread_exit(NULL);
     return NULL;
 }
 
@@ -449,6 +448,7 @@ fail:
     }
 
     ALOGD("%s out\n", __func__);
+    pthread_exit(NULL);
     return NULL;
 }
 
@@ -475,6 +475,8 @@ void audio_hfp_run(struct audio_device *adev)
 
     pthread_create(&adev->hfp_downlink_thread, NULL, &audio_hfp_run_downlink, adev);
     pthread_create(&adev->hfp_uplink_thread, NULL, &audio_hfp_run_uplink, adev);
+    pthread_detach(adev->hfp_downlink_thread);
+    pthread_detach(adev->hfp_uplink_thread);
     return ;
 }
 
