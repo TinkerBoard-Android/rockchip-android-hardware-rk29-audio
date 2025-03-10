@@ -51,6 +51,7 @@ struct pcm_config config_hfp_uplink_out = {     // BT out
     .period_size = AUDIO_SPEAKER_RATE_48K * AUDIO_HFP_PERIOD_DURATION / 1000,
     .period_count = AUDIO_HFP_PERIOD_COUNT,
     .format = PCM_FORMAT_S16_LE,
+    .start_threshold = (AUDIO_SPEAKER_RATE_48K * AUDIO_HFP_PERIOD_DURATION / 1000) * 2,
 };
 
 struct pcm_config config_hfp_downlink_out = {   // speak out
@@ -59,6 +60,7 @@ struct pcm_config config_hfp_downlink_out = {   // speak out
     .period_size = AUDIO_SPEAKER_RATE_48K * AUDIO_HFP_PERIOD_DURATION /1000,
     .period_count = AUDIO_HFP_PERIOD_COUNT,
     .format = PCM_FORMAT_S16_LE,
+    .start_threshold = (AUDIO_SPEAKER_RATE_48K * AUDIO_HFP_PERIOD_DURATION / 1000) * 2,
 };
 
 struct pcm_config config_hfp_uplink_in = {      // mic in
