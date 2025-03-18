@@ -1248,7 +1248,7 @@ static int start_output_stream(struct stream_out *out)
      * WORKAROUND: Do not open the same sound card with voice session's,
      * because we have not supported for digital mix in libtinyalsa.
      */
-    if (adev->mode == AUDIO_MODE_IN_CALL) {
+    if (adev->mode == AUDIO_MODE_IN_CALL && !adev->hfp_enable) {
         return 0;
     }
 
@@ -4233,6 +4233,16 @@ static int adev_set_parameters(struct audio_hw_device *dev, const char *kvpairs)
     }
     ALOGD("%s:bt_wb_speech_enabled = %d, sco reroute=%u",
             __func__, adev->bt_wb_speech_enabled, adev->bt_sco_reroute);
+
+    // HFP enable/disable;
+    ret = str_parms_get_str(parms, AUDIO_PARAMETER_KEY_HFP_ENABLE, value, sizeof(value));
+    if(ret >= 0) {
+        if (!strncmp(value,"true",sizeof(value))) {
+            adev->hfp_enable = true;
+        } else {
+            adev->hfp_enable = false;
+        }
+    }
     pthread_mutex_unlock(&adev->lock);
     str_parms_destroy(parms);
     return status;
@@ -5023,6 +5033,7 @@ static int adev_open(const hw_module_t* module, const char* name,
 
     adev->bt_wb_speech_enabled = false;
     adev->bt_sco_reroute = 0;
+    adev->hfp_enable = false;
 
     voice_init(adev);
 

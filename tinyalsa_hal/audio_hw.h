@@ -193,6 +193,7 @@ struct audio_device {
 
     bool bt_wb_speech_enabled;
     unsigned int bt_sco_reroute;
+    bool hfp_enable;
 
     audio_patch_handle_t next_patch_handle; // Increase 1 when create audio patch
     /* output */
