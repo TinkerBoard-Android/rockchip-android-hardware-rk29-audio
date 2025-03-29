@@ -3571,7 +3571,13 @@ static int in_add_audio_effect(const struct audio_stream *stream,
     ALOGD("%s: effect %p", __func__, effect);
 
     pthread_mutex_lock(&in->lock);
+
     audio_effect_add(&in->effects, effect);
+
+    if (!in->standby) {
+        config_input_effects(in);
+    }
+
     pthread_mutex_unlock(&in->lock);
 
     return 0;
