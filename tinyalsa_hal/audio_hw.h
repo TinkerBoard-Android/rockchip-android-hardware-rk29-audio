@@ -260,6 +260,12 @@ struct stream_out {
     int num_configs;
     struct listnode effects;
     bool  playback_started;
+#if KALAOK
+    int started_karaok_chns[SND_OUT_SOUND_CARD_MAX];
+    int current_karaok_mode;
+    int current_vocal_level;
+    int current_other_level;
+#endif
 };
 
 struct stream_in {

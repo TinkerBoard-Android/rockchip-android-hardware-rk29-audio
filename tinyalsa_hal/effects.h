@@ -13,6 +13,8 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+#ifndef EFFECTS_H_
+#define EFFECTS_H_
 
 #include <hardware/audio_effect.h>
 #include <cutils/list.h>
@@ -30,3 +32,5 @@ void audio_effect_process(struct listnode *effects, void *in, void *out, size_t 
 void audio_effect_process_reverse(struct listnode *effects, void *in, void *out, size_t frames);
 void audio_effect_set_config(struct listnode *effects, effect_config_t *config);
 void audio_effect_set_config_reverse(struct listnode *effects, effect_config_t *config);
+
+#endif

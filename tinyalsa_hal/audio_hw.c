@@ -63,6 +63,8 @@
 #include "utils/audio_time.h"
 #include "utils/channel.h"
 
+#include "karaoke/karaoke.h"
+
 #include <inttypes.h>
 #include <unistd.h>
 #include <fcntl.h>
@@ -87,7 +89,7 @@
 static struct pcm_config pcm_config = {
     .channels = 2,
     .rate = 48000,
-    .period_size = 960,
+    .period_size = 2048,
     .period_count = 4,
     .format = PCM_FORMAT_S16_LE,
 };
@@ -1213,6 +1215,9 @@ static int open_pcm(int card, int device, int index, struct stream_out *out)
         return -EINVAL;
     }
 
+#if KALAOK
+    karaoke_stream_start(card, device, index, out);
+#else
     if (!out->pcm[index])
         out->pcm[index] = pcm_open(card, device, PCM_OUT | PCM_MONOTONIC,
                 (index == (int)SND_OUT_SOUND_CARD_BT) ? pcm_config : &out->config);
@@ -1223,6 +1228,7 @@ static int open_pcm(int card, int device, int index, struct stream_out *out)
         pcm_close(out->pcm[index]);
         return -ENOMEM;
     }
+#endif
 
     return 0;
 }
@@ -1242,6 +1248,7 @@ static int start_output_stream(struct stream_out *out)
     int card = (int)SND_OUT_SOUND_CARD_UNKNOWN;
     int device = 0;
     audio_devices_t route_device = 0;
+
     // set defualt value to true for compatible with mid project
 
     /*
@@ -2031,6 +2038,9 @@ static void do_out_standby(struct stream_out *out)
                 pcm_close(out->pcm[i]);
                 out->pcm[i] = NULL;
             }
+#if KALAOK
+            karaoke_stream_stop(i, out);
+#endif
         }
         out->standby = true;
         out->nframes = 0;
@@ -2478,7 +2488,6 @@ static void dump_in_data(const void* buffer, size_t bytes)
     }
 }
 
-
 static void check_hdmi_reconnect(struct stream_out *out)
 {
     if (out == NULL) {
@@ -2837,6 +2846,11 @@ false_alarm:
         out_mute_data(out,(void*)buffer,bytes);
         dump_out_data(buffer, bytes);
         ret = -1;
+#if KALAOK
+        if (!is_bitstream(out) && !is_multi_pcm(out)) {
+            ret = karaoke_stream_send_music(buffer, bytes, out);
+        }
+#endif
         for (i = 0; i < SND_OUT_SOUND_CARD_MAX; i++)
             if (out->pcm[i]) {
                 if (i == SND_OUT_SOUND_CARD_BT) {
@@ -3014,6 +3028,9 @@ static int out_get_presentation_position(const struct audio_stream_out *stream,
 
     pthread_mutex_lock(&out->lock);
 
+#if KALAOK
+    ret = karaoke_stream_get_presentation_position(out, frames, timestamp);
+#else
     int i;
     // There is a question how to implement this correctly when there is more than one PCM stream.
     // We are just interested in the frames pending for playback in the kernel buffer here,
@@ -3039,6 +3056,7 @@ static int out_get_presentation_position(const struct audio_stream_out *stream,
                 break;
             }
         }
+#endif
     pthread_mutex_unlock(&out->lock);
 
     return ret;
