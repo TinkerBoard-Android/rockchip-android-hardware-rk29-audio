@@ -17,8 +17,8 @@
 #ifndef _PLATFORM_ADSP_H_
 #define _PLATFORM_ADSP_H_
 
-int platform_adsp_set_volume(struct audio_device *adev, const char *addr, int32_t level);
-int platform_adsp_init(struct audio_device *adev);
-int platform_adsp_free(struct audio_device *adev);
+int platform_hardware_set_volume(struct audio_device *adev, const char *addr, int32_t level);
+int platform_hardware_init(struct audio_device *adev);
+int platform_hardware_free(struct audio_device *adev);
 
 #endif //_PLATFORM_ADSP_H_

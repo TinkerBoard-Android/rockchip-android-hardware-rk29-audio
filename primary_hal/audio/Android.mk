@@ -34,19 +34,6 @@ commonSrcFiles := \
    voice/effect.c \
    voice/profile.c
 
-ifeq ($(strip $(ENABLE_ADSP_RK2118)), true)
-commonSrcFiles += \
-    adsp_config/src/platform_control.c
-endif
-
-ifeq ($(strip $(ENABLE_ADSP_RK3308)), true)
-commonSrcFiles += \
-    adsp_config/src/platform_adsp.c
-endif
-
-ifeq ($(strip $(ENABLE_AUDIO_HAL_HFP_HF)), true)
-   commonSrcFiles += audio_hw_hfp.c
-endif
 ifeq ($(strip $(BOARD_USE_AUDIO_EQDRC)),true)
 commonSrcFiles += voice_eq_preprocess.c
 endif
@@ -55,27 +42,10 @@ commonCIncludes := \
    $(call include-path-for, audio-route) \
    $(call include-path-for, speex) \
 
-ifeq ($(strip $(ENABLE_ADSP)), true)
-commonCIncludes += \
-    adsp_config/include
-endif
-
 commonCFlags := -Wno-unused-parameter
 commonCFlags += -DLIBTINYALSA_ENABLE_VNDK_EXT
 ifneq ($(filter box atv, $(strip $(TARGET_BOARD_PLATFORM_PRODUCT))), )
     commonCFlags += -DBOX_HAL
-endif
-ifeq ($(strip $(ENABLE_AUDIO_HAL_HFP_HF)), true)
-    commonCFlags += -DSUPPORT_AUDIO_HAL_HFP_HF
-endif
-ifeq ($(strip $(ENABLE_ADSP)), true)
-    commonCFlags += -DSUPPORT_AUDIO_ADSP
-endif
-ifeq ($(strip $(ENABLE_ADSP_RK2118)), true)
-    commonCFlags += -DSUPPORT_AUDIO_ADSP_RK2118
-endif
-ifeq ($(strip $(ENABLE_ADSP_RK3308)), true)
-    commonCFlags += -DSUPPORT_AUDIO_ADSP_RK3308
 endif
 
 ifeq ($(strip $(BOARD_USE_DRM)),true)
@@ -148,11 +118,30 @@ else
     commonSharedLibraries += libtinyalsa
 endif
 
+# HFP Function
+ifeq ($(strip $(BOARD_SUPPORT_AUDIO_HAL_HFP_HF)), true)
+    commonSrcFiles += audio_hw_hfp.c
+    commonCFlags += -DSUPPORT_AUDIO_HAL_HFP_HF
+endif
+
 # Virtual Card
-ifeq ($(strip $(ENABLE_AUDIO_VIRTUAL_CARD)), true)
+ifeq ($(strip $(BOARD_SUPPORT_AUDIO_VIRTUAL_CARD)), true)
     commonSharedLibraries += libvirtualcard
     commonSharedLibraries += libsndcardparser
     commonCFlags += -DSUPPORT_AUDIO_VIRTUAL_CARD
+endif
+
+# Audio DSP
+ifeq ($(strip $(BOARD_SUPPORT_AUDIO_DSP_DEVICE)), rk3308)
+    commonCIncludes += $(LOCAL_PATH)/../audio_control/inc
+    commonCIncludes += $(LOCAL_PATH)/dsp/rk3308/
+    commonSrcFiles += dsp/rk3308/platform_dsp.c
+    commonCFlags += -DSUPPORT_AUDIO_DSP_DEVICE=\"rk3308\"
+else ifeq ($(strip $(BOARD_SUPPORT_AUDIO_DSP_DEVICE)), rk2118m)
+    commonCIncludes += $(LOCAL_PATH)/../audio_control/inc
+    commonCIncludes += $(LOCAL_PATH)/dsp/rk2118
+    commonSrcFiles += dsp/rk2118/platform_dsp.c
+    commonCFlags += -DSUPPORT_AUDIO_DSP_DEVICE=\"rk2118\"
 endif
 
 commonStaticLibraries := libspeex

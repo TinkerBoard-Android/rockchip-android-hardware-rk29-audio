@@ -19,10 +19,10 @@
 #define LOG_NDDEBUG 0
 
 #include "audio_hw.h"
-#include "../include/platform_adsp.h"
-#include "../include/rk3308_config.h"
+#include "platform_dsp.h"
+#include "rk3308_config.h"
 
-int platform_adsp_set_volume(struct audio_device *adev, const char *addr, int32_t level)
+int platform_hardware_set_volume(struct audio_device *adev, const char *addr, int32_t level)
 {
     int count = 0, i;
     const char *name = "Playback Vol";
@@ -79,7 +79,7 @@ int platform_adsp_set_volume(struct audio_device *adev, const char *addr, int32_
     return 0;
 }
 
-int platform_adsp_init(struct audio_device *adev)
+int platform_hardware_init(struct audio_device *adev)
 {
     adev->mixer = mixer_open(MIXER_CARD);
     if (!adev->mixer) {
@@ -90,7 +90,7 @@ int platform_adsp_init(struct audio_device *adev)
     return 0;
 }
 
-int platform_adsp_free(struct audio_device *adev)
+int platform_hardware_free(struct audio_device *adev)
 {
     if (adev->mixer)
         mixer_close(adev->mixer);

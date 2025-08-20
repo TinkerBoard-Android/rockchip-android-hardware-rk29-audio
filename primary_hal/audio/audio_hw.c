@@ -59,19 +59,8 @@
 #include "alsa_mixer.h"
 #include "alsa_route.h"
 #include "voice/voice.h"
-#include "codec_config/config.h"
 #include "utils/audio_time.h"
 #include "utils/channel.h"
-
-#ifdef SUPPORT_AUDIO_HAL_HFP_HF
-#include "audio_hw_hfp.h"
-#endif
-#ifdef SUPPORT_AUDIO_ADSP_RK2118
-#include "adsp_config/include/platform_control.h"
-#endif
-#ifdef SUPPORT_AUDIO_ADSP_RK3308
-#include "adsp_config/include/platform_adsp.h"
-#endif
 
 #include <inttypes.h>
 #include <unistd.h>
@@ -79,6 +68,16 @@
 #include <ctype.h>
 #include <math.h>
 #include <linux/gpio.h>
+
+/* Audio HAL HFP */
+#ifdef SUPPORT_AUDIO_HAL_HFP_HF
+#include "audio_hw_hfp.h"
+#endif
+
+/* Audio DSP Platform */
+#ifdef SUPPORT_AUDIO_DSP_DEVICE
+#include "platform_dsp.h"
+#endif
 
 #define SNDRV_CARDS 8
 #define SNDRV_DEVICES 8
@@ -3031,9 +3030,9 @@ false_alarm:
                         ((i == SND_OUT_SOUND_CARD_SPDIF) && (adev->owner[SOUND_CARD_SPDIF] != (int*)out) && (adev->owner[SOUND_CARD_SPDIF] != NULL))){
                         continue;
                     }
-                    #ifndef SUPPORT_AUDIO_ADSP
-                        platform_software_apply_gain(out, (void *)buffer, bytes);
-                    #endif
+#ifndef SUPPORT_AUDIO_DSP_DEVICE
+                    platform_software_apply_gain(out, (void *)buffer, bytes);
+#endif
                     ret = pcm_write(out->pcm[i], (void *)buffer, bytes);
                     if (ret != 0) {
                         ALOGD("%s:%d pcm_write error, errno = %d, %s",
@@ -5130,21 +5129,21 @@ static int adev_set_audio_port_config(struct audio_hw_device *dev,
     const char *bus_address = config->ext.device.address;
     struct stream_out *out = hashmapGet(adev->out_bus_stream_map, (void *)bus_address);
 
-    ALOGE("%s() %d", __func__, __LINE__);
     if (out) {
         pthread_mutex_lock(&out->lock);
         int gainIndex = (config->gain.values[0] - out->gain_stage.min_value) /
                         out->gain_stage.step_value;
 
-#ifdef SUPPORT_AUDIO_ADSP
-        platform_control_set_volume( bus_address, gainIndex);
+#ifdef SUPPORT_AUDIO_DSP_DEVICE
+        platform_hardware_set_volume(adev, bus_address, gainIndex);
 #else
         platform_software_set_volume(out, config);
 #endif
+
         pthread_mutex_unlock(&out->lock);
-        ALOGD("%s: set audio index: %d on %s", __func__, gainIndex, bus_address);
+        ALOGD("%s(): set %s index to %d", __func__, bus_address, gainIndex);
     } else {
-        ALOGE("%s: can not find output stream by bus_address:%s", __func__, bus_address);
+        ALOGE("%s(): can't find out stream by addr: %s", __func__, bus_address);
         ret = -EINVAL;
     }
 

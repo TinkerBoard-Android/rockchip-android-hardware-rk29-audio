@@ -25,16 +25,10 @@
 #include <sys/ioctl.h>
 #include <log/log.h>
 
-#include "adsp_config/include/platform_control.h"
+#include "platform_dsp.h"
 
-/*
- *
- */
 static int32_t w_ipc_hd = -1;
 
-/*
- *
- */
 static int32_t platform_control_send_fifo(uint8_t *tx_buffer, int32_t length)
 {
 
@@ -103,7 +97,7 @@ static int platform_control_get_audioBus_mute_id(const char *addr)
 
 }
 
-int32_t platform_control_set_mute(const char *addr, int inMute)
+int32_t platform_hardware_set_mute(struct audio_device *adev, const char *addr, int isMute)
 {
     AudioBus_Mute unite_id;
     rkstudio_rpc_packet packet = {0};
@@ -116,15 +110,14 @@ int32_t platform_control_set_mute(const char *addr, int inMute)
     packet.scene_id = Scene_ID_AudioBus_Mute;
     packet.unite_id = unite_id;
     packet.params_num = 1;
-    packet.params_data[0] = inMute;
+    packet.params_data[0] = isMute;
 
-    ALOGD("%s, addr: %s, inMute: %d", __FUNCTION__, addr, inMute);
-
+    ALOGI("%s() update %s mute to %d", __func__, addr, isMute);
     platform_control_send_fifo((uint8_t *)&packet, sizeof(rkstudio_rpc_packet));
     return 0;
 }
 
-int32_t platform_control_set_volume(const char *addr, int level)
+int32_t platform_hardware_set_volume(struct audio_device *adev, const char *addr, int level)
 {
     AudioBus_Vol unite_id;
     rkstudio_rpc_packet packet = {0};
@@ -139,8 +132,7 @@ int32_t platform_control_set_volume(const char *addr, int level)
     packet.params_num = 1;
     packet.params_data[0] = level;
 
-    ALOGD("%s, addr: %s, level: %d", __FUNCTION__, addr, level);
-
+    ALOGI("%s() update %s volume to %d", __func__, addr, level);
     platform_control_send_fifo((uint8_t *)&packet, sizeof(rkstudio_rpc_packet));
     return 0;
 }
