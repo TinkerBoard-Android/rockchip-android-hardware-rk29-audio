@@ -148,9 +148,11 @@ else
     commonSharedLibraries += libtinyalsa
 endif
 
-ifeq ($(strip $(ENABLE_TINYALSA_RK_PLUGIN)), true)
+# Virtual Card
+ifeq ($(strip $(ENABLE_AUDIO_VIRTUAL_CARD)), true)
     commonSharedLibraries += libvirtualcard
     commonSharedLibraries += libsndcardparser
+    commonCFlags += -DSUPPORT_AUDIO_VIRTUAL_CARD
 endif
 
 commonStaticLibraries := libspeex

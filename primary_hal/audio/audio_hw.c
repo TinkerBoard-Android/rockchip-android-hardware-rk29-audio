@@ -1460,23 +1460,40 @@ static int start_output_stream(struct stream_out *out)
         if (out->devices[i] == AUDIO_DEVICE_OUT_SPEAKER ||
             out->devices[i] == AUDIO_DEVICE_OUT_WIRED_HEADSET ||
             out->devices[i] == AUDIO_DEVICE_OUT_WIRED_HEADPHONE) {
+#ifndef SUPPORT_AUDIO_VIRTUAL_CARD
             route_device = route_device | out->devices[i];
-            route_pcm_card_open(adev->dev_out[SND_OUT_SOUND_CARD_SPEAKER].card, getRouteFromDevice(route_device));
+            route_pcm_card_open(
+                    adev->dev_out[SND_OUT_SOUND_CARD_SPEAKER].card,
+                    getRouteFromDevice(route_device));
+
             card = adev->dev_out[SND_OUT_SOUND_CARD_SPEAKER].card;
             device = adev->dev_out[SND_OUT_SOUND_CARD_SPEAKER].device;
+#else
+            card = SND_OUT_VIRTUAL_CARD_SPEAKER;
+            device = SND_OUT_VIRTUAL_NODE_SPEAKER_0;
+#endif
+            ALOGD("%s() device 0x%x open pcmC%dD%dp", __func__, out->devices[i], card, device);
             ret = open_pcm(card, device, (int)SND_OUT_SOUND_CARD_SPEAKER, out);
             if (ret < 0) return ret;
         }
 
         if (out->devices[i] == AUDIO_DEVICE_OUT_BUS) {
-            const char *address;
-            if (strcmp(out->address, AUDIO_MIRROR_DEVICE_BUS) != 0) {
-                address = out->address;
-            } else if (strcmp(out->address, AUDIO_MIRROR_DEVICE_BUS) == 0) {
-                address = out->mirror_dst_address[i];
-            }
+#ifndef SUPPORT_AUDIO_VIRTUAL_CARD
+            route_device = route_device | out->devices[i];
+            route_pcm_card_open(
+                    adev->dev_out[SND_OUT_SOUND_CARD_SPEAKER].card,
+                    getRouteFromDevice(route_device));
 
-            virtual_dev = get_virtual_out_dev(address);
+            card = adev->dev_out[SND_OUT_SOUND_CARD_SPEAKER].card;
+            device = adev->dev_out[SND_OUT_SOUND_CARD_SPEAKER].device;
+#else
+            if (strcmp(out->address, AUDIO_MIRROR_DEVICE_BUS) != 0)
+                virtual_dev = get_virtual_out_dev(out->address);
+            else if (strcmp(out->address, AUDIO_MIRROR_DEVICE_BUS) == 0)
+                virtual_dev = get_virtual_out_dev(out->mirror_dst_address[i]);
+            else
+                virtual_dev = NULL;
+
             if (virtual_dev) {
                 card = virtual_dev->card;
                 device = virtual_dev->device;
@@ -1484,8 +1501,9 @@ static int start_output_stream(struct stream_out *out)
                 card = SND_OUT_VIRTUAL_CARD_SPEAKER;
                 device = SND_OUT_VIRTUAL_NODE_SPEAKER_0;
             }
-
-            ALOGD("%s: card = %d, device = 0x%x, addr: %s", __FUNCTION__, card, device, out->address);
+#endif
+            ALOGD("%s() device 0x%x open pcmC%dD%dp, addr: %s",
+                    __func__, out->devices[i], card, device, out->address);
             ret = open_pcm(card, device, (int)SND_OUT_SOUND_CARD_TDM, out);
             if (ret < 0) return ret;
         }
@@ -1792,6 +1810,17 @@ static int start_input_stream(struct stream_in *in)
         ALOGD("open build mic");
         in->config = &pcm_config_in;
 
+#ifndef SUPPORT_AUDIO_VIRTUAL_CARD
+        card = adev->dev_in[SND_IN_SOUND_CARD_MIC].card;
+        device =  adev->dev_in[SND_IN_SOUND_CARD_MIC].device;
+
+        if (card != SND_IN_SOUND_CARD_UNKNOWN) {
+            ALOGD("%s() device 0x%x open pcmC%dD%dc, addr: %s",
+                    __func__, in->device, card, device, in->address);
+            route_pcm_card_open(card, getRouteFromDevice(in->device | AUDIO_DEVICE_BIT_IN));
+            in->pcm = pcm_open(card, device, PCM_IN | PCM_MONOTONIC, in->config);
+        }
+#else
         /* AOSP built-in Mic address = "bottom" or "back" */
         if (in->address != NULL && strlen(in->address) > 0 &&
             strcmp(in->address, AUDIO_BOTTOM_MICROPHONE_ADDRESS) != 0 &&
@@ -1800,7 +1829,8 @@ static int start_input_stream(struct stream_in *in)
             device = SND_IN_VIRTUAL_NODE_MIC_0;
 
             if (card != SND_IN_SOUND_CARD_UNKNOWN) {
-                ALOGD("virtual card = %d, device = 0x%x, addr: %s", card, device, in->address);
+                ALOGD("%s() device 0x%x open pcmC%dD%dc, addr: %s",
+                        __func__, in->device, card, device, in->address);
                 in->pcm = pcm_open(card, device, PCM_IN | PCM_MONOTONIC, in->config);
             }
         } else {
@@ -1808,11 +1838,13 @@ static int start_input_stream(struct stream_in *in)
             device =  adev->dev_in[SND_IN_SOUND_CARD_MIC].device;
 
             if (card != SND_IN_SOUND_CARD_UNKNOWN) {
-                ALOGD("%s: card = %d, device = 0x%x, addr: %s", __FUNCTION__, card, device, in->address);
+                ALOGD("%s() device 0x%x open pcmC%dD%dc, addr: %s",
+                        __func__, in->device, card, device, in->address);
                 route_pcm_card_open(card, getRouteFromDevice(in->device | AUDIO_DEVICE_BIT_IN));
                 in->pcm = pcm_open(card, device, PCM_IN | PCM_MONOTONIC, in->config);
             }
         }
+#endif
 
 #ifdef RK_DENOISE_ENABLE
         {
