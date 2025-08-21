@@ -3052,6 +3052,9 @@ static int out_get_presentation_position(const struct audio_stream_out *stream,
                 if (signed_frames >= 0) {
                     *frames = signed_frames;
                     ret = 0;
+                } else {
+                    *frames = 0;
+                    ret = 0;
                 }
                 break;
             }
@@ -3917,6 +3920,23 @@ static void get_hdmi_support_channels_masks(struct stream_out *out)
     }
 }
 
+static int out_flush(struct audio_stream_out *stream)
+{
+    struct stream_out *out = (struct stream_out *)stream;
+    if (out == NULL)
+        return -1;
+
+    if (is_bitstream(out) || is_multi_pcm(out)) {
+        out->written = 0;
+        out->nframes = 0;
+        pthread_mutex_lock(&out->lock);
+        do_out_standby(out);
+        pthread_mutex_unlock(&out->lock);
+    }
+
+    return 0;
+}
+
 /**
  * @brief adev_open_output_stream
  *
@@ -4135,8 +4155,14 @@ static int adev_open_output_stream(struct audio_hw_device *dev,
     out->stream.get_render_position = out_get_render_position;
     out->stream.get_next_write_timestamp = out_get_next_write_timestamp;
     out->stream.get_presentation_position = out_get_presentation_position;
+    out->stream.flush = out_flush;
     out->handle = handle;
     out->dev = adev;
+
+    {
+        /** set property to tell rockit add out_flush in hal */
+        property_set("media.audio.hal.flush", "1");
+    }
 
     if (flags & AUDIO_OUTPUT_FLAG_MMAP_NOIRQ) {
         ALOGD("open mmap output");
