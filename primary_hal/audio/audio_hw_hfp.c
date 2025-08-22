@@ -102,6 +102,33 @@ void stereo_lr_mix(void * indata, int bytes)
     }
 }
 
+static int audio_hfp_software_apply_volume(struct audio_device *adev, void *buffer, int bytes)
+{
+    int16_t *int16_buffer = (int16_t *)buffer;
+    size_t int16_size = bytes / sizeof(int16_t);
+
+    for (int i = 0; i < int16_size; i++) {
+        float multiplied = int16_buffer[i] * adev->hfp_volume;
+        if (multiplied > INT16_MAX) {
+            int16_buffer[i] = INT16_MAX;
+        } else if (multiplied < INT16_MIN) {
+            int16_buffer[i] = INT16_MIN;
+        } else {
+            int16_buffer[i] = (int16_t)multiplied;
+        }
+    }
+
+    return 0;
+}
+
+static int audio_hfp_software_apply_mute(struct audio_device *adev, void *buffer, int bytes)
+{
+    if (adev->hfp_mute)
+        memset(buffer, 0x00, bytes);
+
+    return 0;
+}
+
 /* BT out <-- rk soc in */
 static void* audio_hfp_run_uplink(void * args)
 {
@@ -200,8 +227,8 @@ static void* audio_hfp_run_uplink(void * args)
            }
        }
 
-       //volume_process(framebuf_far_out, frame_of_far_out_totol_bytes, 4.0);
        stereo_lr_mix(raw_data, resampler_in_bytes);
+       audio_hfp_software_apply_mute(adev, raw_data, resampler_in_bytes);
 
 #ifdef AUDIO_3A
        ret = rk_effect->quueCaputureBuffer(raw_data, resampler_in_bytes);
@@ -378,7 +405,7 @@ static void* audio_hfp_run_downlink(void * args)
         }
 
         stereo_lr_mix(raw_data, resampler_in_bytes);
-
+        audio_hfp_software_apply_volume(adev, raw_data, resampler_in_bytes);
 #if 0
         /* 16KHz resampling 48KHz*/
         resampler->resample_from_input(
@@ -519,8 +546,15 @@ void audio_hfp_set_sample_rate(unsigned int rate)
     return ;
 }
 
-void audio_hfp_set_volume(struct audio_device *adev, float value)
+int audio_hfp_set_volume(struct audio_device *adev, float volume)
 {
-    ALOGD("%s: %f\n", __func__, value);
+    adev->hfp_volume = volume;
+    return 0;
+}
+
+int audio_hfp_set_mute(struct audio_device *adev, int mute)
+{
+    adev->hfp_mute = mute;
+    return 0;
 }
 

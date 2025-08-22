@@ -52,6 +52,8 @@
 void audio_hfp_run(struct audio_device *adev);
 void audio_hfp_stop(struct audio_device *adev);
 void audio_hfp_set_sample_rate(unsigned int rate);
-void audio_hfp_set_volume(struct audio_device *adev, float value);
+int audio_hfp_set_volume(struct audio_device *adev, float volume);
+int audio_hfp_set_mute(struct audio_device *adev, int mute);
+
 
 #endif //AUDIO_HW_HFP_H

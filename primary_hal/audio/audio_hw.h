@@ -228,7 +228,7 @@ struct audio_device {
     pthread_t hfp_downlink_thread;
     bool hfp_enable;
     float hfp_volume;
-
+    int hfp_mute;
 
     bool bt_wb_speech_enabled;
     unsigned int bt_sco_reroute;
