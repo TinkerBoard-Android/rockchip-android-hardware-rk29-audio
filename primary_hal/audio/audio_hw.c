@@ -69,16 +69,6 @@
 #include <math.h>
 #include <linux/gpio.h>
 
-/* Audio HAL HFP */
-#ifdef SUPPORT_AUDIO_HAL_HFP_HF
-#include "audio_hw_hfp.h"
-#endif
-
-/* Audio DSP Platform */
-#ifdef SUPPORT_AUDIO_DSP_DEVICE
-#include "platform_dsp.h"
-#endif
-
 #define SNDRV_CARDS 8
 #define SNDRV_DEVICES 8
 
@@ -4448,10 +4438,10 @@ static int adev_set_parameters(struct audio_hw_device *dev, const char *kvpairs)
         ret = str_parms_get_str(parms, AUDIO_PARAMETER_HFP_ENABLE, value, sizeof(value));
         if(ret >= 0) {
             if (!strncmp(value,"true",sizeof(value))) {
-                if (!adev->hfp_enable)
+                if (!adev->hfp.hfp_enable)
                     audio_hfp_run(adev);
             } else {
-                if (adev->hfp_enable)
+                if (adev->hfp.hfp_enable)
                     audio_hfp_stop(adev);
             }
         }
@@ -4461,7 +4451,7 @@ static int adev_set_parameters(struct audio_hw_device *dev, const char *kvpairs)
         if (ret >= 0) {
             rate = atoi(value);
             if (rate == AUDIO_HFP_RATE_8K || rate == AUDIO_HFP_RATE_16K)
-                audio_hfp_set_sample_rate(rate);
+                audio_hfp_set_sample_rate(adev, rate);
             else
                ALOGE("Unsupported rate..");
         }
@@ -4652,8 +4642,10 @@ static int adev_set_mic_mute(struct audio_hw_device *dev, bool state)
     if (adev->mode == AUDIO_MODE_IN_CALL) {
         voice_set_mic_mute(adev, state);
 
-        if (adev->hfp_enable)
+#ifdef SUPPORT_AUDIO_HAL_HFP_HF
+        if (adev->hfp.hfp_enable)
             audio_hfp_set_mute(adev, state);
+#endif
     }
 
     return 0;

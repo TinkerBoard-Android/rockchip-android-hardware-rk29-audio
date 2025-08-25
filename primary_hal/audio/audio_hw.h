@@ -78,6 +78,16 @@
 #include "voice/voice.h"
 #include <cutils/list.h>
 
+/* Audio HAL HFP */
+#ifdef SUPPORT_AUDIO_HAL_HFP_HF
+#include "audio_hw_hfp.h"
+#endif
+
+/* Audio DSP Platform */
+#ifdef SUPPORT_AUDIO_DSP_DEVICE
+#include "platform_dsp.h"
+#endif
+
 #define AUDIO_HAL_VERSION "ALSA Audio Version: V1.1.0"
 
 #define PCM_DEVICE 0
@@ -223,12 +233,9 @@ struct audio_device {
     struct dev_info dev_out[SND_OUT_SOUND_CARD_MAX];
     struct dev_info dev_in[SND_IN_SOUND_CARD_MAX];
 
-    /*for bt hfp*/
-    pthread_t hfp_uplink_thread;
-    pthread_t hfp_downlink_thread;
-    bool hfp_enable;
-    float hfp_volume;
-    int hfp_mute;
+#ifdef SUPPORT_AUDIO_HAL_HFP_HF
+    struct audio_hfp hfp;
+#endif
 
     bool bt_wb_speech_enabled;
     unsigned int bt_sco_reroute;
