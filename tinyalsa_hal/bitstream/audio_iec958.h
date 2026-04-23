@@ -118,6 +118,7 @@
 #define IEC958_AES3_CON_CLOCK_50PPM	(1<<4)	/* 50 ppm */
 #define IEC958_AES3_CON_CLOCK_VARIABLE	(2<<4)	/* variable pitch */
 
+#define IEC958_AES4_CON_BITS16      0x02  /** 16-bit */
 #define IEC958_AES4_CON_BITS24      0x0b
 #define IEC958_AES4_CON_FS_44100    0xf0
 #define IEC958_AES4_CON_FS_88200	0x70

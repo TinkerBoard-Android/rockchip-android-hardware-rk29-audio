@@ -193,6 +193,7 @@ struct audio_device {
 
     bool bt_wb_speech_enabled;
     unsigned int bt_sco_reroute;
+    bool hfp_enable;
 
     audio_patch_handle_t next_patch_handle; // Increase 1 when create audio patch
     /* output */
@@ -249,14 +250,22 @@ struct stream_out {
     bool  snd_reopen;
     bool  use_default_config;
     float volume[2];
+    float volumeInc[2];
+    float prevVolume[2];
 
     audio_io_handle_t handle; // Unique identifier for a stream
     audio_patch_handle_t patch_handle; // Patch handle for this stream
     struct listnode list_node;
     audio_devices_t devices[AUDIO_PATCH_PORTS_MAX];
     int num_configs;
-
     struct listnode effects;
+    bool  playback_started;
+#if KALAOK
+    int started_karaok_chns[SND_OUT_SOUND_CARD_MAX];
+    int current_karaok_mode;
+    int current_vocal_level;
+    int current_other_level;
+#endif
 };
 
 struct stream_in {
@@ -296,8 +305,8 @@ struct stream_in {
     audio_io_handle_t handle; // Unique identifier for a stream
     audio_patch_handle_t patch_handle; // Patch handle for this stream
     struct listnode list_node;
-
     struct listnode effects;
+    bool capture_started;
 };
 
 #define STRING_TO_ENUM(string) { #string, string }
@@ -344,13 +353,6 @@ enum {
     LPCM = 0,
     NLPCM,
     HBR,
-};
-
-struct route_config {
-    const char * const output_route;
-    const char * const input_route;
-    const char * const output_off;
-    const char * const input_off;
 };
 
 static void do_out_standby(struct stream_out *out);

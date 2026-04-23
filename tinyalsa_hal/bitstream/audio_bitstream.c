@@ -56,13 +56,13 @@ void initchnsta(char* buffer)
         memset(buffer, 0x0, CHASTA_SUB_NUM);
         buffer[CHASTA_BIT1*2] = 1;
         buffer[CHASTA_BIT1*2+1] = 1;
-        /* word length default 24 bit*/
-        buffer[CHASTA_BIT32*2] = 1;
-        buffer[CHASTA_BIT32*2+1] = 1;
+        /* word length default 16 bit*/
+        buffer[CHASTA_BIT32*2] = 0;
+        buffer[CHASTA_BIT32*2+1] = 0;
         buffer[CHASTA_BIT33*2] = 1;
         buffer[CHASTA_BIT33*2+1] = 1;
-        buffer[CHASTA_BIT35*2] = 1;
-        buffer[CHASTA_BIT35*2+1] = 1;
+        buffer[CHASTA_BIT35*2] = 0;
+        buffer[CHASTA_BIT35*2+1] = 0;
         /* sampling frequency default 48k */
         buffer[CHASTA_BIT25*2] = 1;
         buffer[CHASTA_BIT25*2+1] = 1;

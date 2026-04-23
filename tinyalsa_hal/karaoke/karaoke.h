@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2023 The Android Open Source Project
+ * Copyright 2025 Rockchip Electronics Co. LTD
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -13,12 +13,17 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+#ifndef KARAOKE_H_
+#define KARAOKE_H_
 
-#ifndef _PLATFORM_ADSP_H_
-#define _PLATFORM_ADSP_H_
+#include <time.h>
 
-int platform_adsp_set_volume(struct audio_device *adev, const char *addr, int32_t level);
-int platform_adsp_init(struct audio_device *adev);
-int platform_adsp_free(struct audio_device *adev);
+struct stream_out;
 
-#endif //_PLATFORM_ADSP_H_
+int karaoke_stream_start(int card, int device, int index, struct stream_out *out);
+int karaoke_stream_stop(int index, struct stream_out *out);
+int karaoke_stream_send_music(const void *buffer, size_t bytes, struct stream_out *out);
+int karaoke_stream_get_presentation_position(
+        struct stream_out *out, uint64_t *frames, struct timespec *timestamp);
+
+#endif

@@ -107,6 +107,14 @@ else
     commonSharedLibraries += libtinyalsa
 endif
 
+ifeq ($(BOARD_SUPPORT_SONIC), true)
+    commonSrcFiles += karaoke/karaoke.c
+    commonCFlags += -DKALAOK
+    commonSharedLibraries += librockit_sonic
+    commonCIncludes += \
+            vendor/rockchip/hardware/interfaces/rockit_sonic/include/app
+endif
+
 commonStaticLibraries := libspeex
 
 include $(CLEAR_VARS)

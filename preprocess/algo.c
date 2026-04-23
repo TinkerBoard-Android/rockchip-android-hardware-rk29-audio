@@ -21,7 +21,7 @@
 #include <cutils/log.h>
 #include <cutils/properties.h>
 #include <system/audio_effect.h>
-#include <rkaudio_aec_bf.h>
+#include <rkaudio_preprocess.h>
 #include "preprocess.h"
 #include "algo.h"
 
@@ -29,6 +29,9 @@
 
 #define ALGO_DEBUG_INPUT_FMT "/data/misc/audioserver/preproc_input_%dhz_%dch.pcm"
 #define ALGO_DEBUG_OUTPUT_FMT "/data/misc/audioserver/preproc_output_%dhz_%dch.pcm"
+
+#define ALGO_INIT_BY_CONFIG
+#define ALGO_CONFIG_PATH "/vendor/etc/rkaudio_effect_preprocess.json"
 
 static inline size_t audio_bits_per_sample(audio_format_t format)
 {
@@ -46,14 +49,34 @@ int algo_init(struct algo *algo, struct profile *profile, uint32_t enabled_mask)
     size_t size;
     int ret;
 
+#ifdef ALGO_INIT_BY_CONFIG
+    algo->handle = rkaudio_preprocess_init_by_conf(profile->rate,
+                                                   audio_bits_per_sample(AUDIO_FORMAT_PCM_16_BIT),
+                                                   profile->channels_src,
+                                                   profile->channels_ref,
+                                                   ALGO_CONFIG_PATH);
+#else
+    algo->param.model_en = RKAUDIO_EN_AEC | RKAUDIO_EN_BF;
+    algo->param.aec_param = rkaudio_aec_param_init();
+    algo->param.bf_param = rkaudio_preprocess_param_init();
+    algo->param.rx_param = rkaudio_rx_param_init();
+    if (!algo->param.aec_param || !algo->param.bf_param || !algo->param.rx_param) {
+        ALOGD("%s: failed to initialize algorithm parameters", __func__);
+        ret = -ENOMEM;
+        goto err_params;
+    }
+
     algo->handle = rkaudio_preprocess_init(profile->rate,
                                            audio_bits_per_sample(AUDIO_FORMAT_PCM_16_BIT),
-                                           profile->channels_src, profile->channels_ref,
-                                           &profile->param);
+                                           profile->channels_src,
+                                           profile->channels_ref,
+                                           &algo->param);
+#endif
+
     if (!algo->handle) {
         ALOGD("%s: failed to initialize algorithm", __func__);
         ret = -EINVAL;
-        goto err;
+        goto err_handle;
     }
 
     algo->channels = profile->channels;
@@ -69,7 +92,7 @@ int algo_init(struct algo *algo, struct profile *profile, uint32_t enabled_mask)
         goto err_alloc_processed_buf;
     }
 
-    if (enabled_mask & BIT(PREPROC_REF_SW_ALP_CAPTURE)) {
+    if (enabled_mask & BIT(PREPROC_WITH_REF_SEPARATED)) {
         size = profile->frames * audio_bytes_per_frame(algo->channels, AUDIO_FORMAT_PCM_16_BIT);
         algo->buffer_merged = malloc(size);
         if (!algo->buffer_merged) {
@@ -78,8 +101,6 @@ int algo_init(struct algo *algo, struct profile *profile, uint32_t enabled_mask)
             goto err_alloc_merged_buf;
         }
     }
-
-    rkaudio_param_printf(profile->channels_src, profile->channels_ref, &profile->param);
 
     property_get("vendor.audio.preproc.debug", value, "0");
     debug = atoi(value);
@@ -101,7 +122,16 @@ err_alloc_processed_buf:
     rkaudio_preprocess_destory(algo->handle);
     algo->handle = NULL;
 
-err:
+err_handle:
+#ifndef ALGO_INIT_BY_CONFIG
+    rkaudio_param_deinit(&algo->param);
+    algo->param.aec_param = NULL;
+    algo->param.bf_param = NULL;
+    algo->param.rx_param = NULL;
+
+err_params:
+#endif
+
     return ret;
 }
 
@@ -179,6 +209,13 @@ void algo_release(struct algo *algo)
         if (algo->handle) {
             rkaudio_preprocess_destory(algo->handle);
             algo->handle = NULL;
+
+#ifndef ALGO_INIT_BY_CONFIG
+            rkaudio_param_deinit(&algo->param);
+            algo->param.aec_param = NULL;
+            algo->param.bf_param = NULL;
+            algo->param.rx_param = NULL;
+#endif
         }
 
         if (algo->buffer_processed) {

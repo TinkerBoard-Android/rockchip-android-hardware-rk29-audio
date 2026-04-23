@@ -59,19 +59,16 @@
 #include "alsa_mixer.h"
 #include "alsa_route.h"
 #include "voice/voice.h"
-#include "codec_config/config.h"
 #include "utils/audio_time.h"
 #include "utils/channel.h"
-#ifdef SUPPORT_AUDIO_HAL_HFP_HF
-#include "audio_hw_hfp.h"
-#endif
-#include "adsp_config/platform_adsp.h"
 
 #include <inttypes.h>
 #include <unistd.h>
 #include <fcntl.h>
 #include <ctype.h>
 #include <math.h>
+#include <linux/gpio.h>
+
 #define SNDRV_CARDS 8
 #define SNDRV_DEVICES 8
 
@@ -79,12 +76,21 @@
 #define SND_CARDS_NODE          "/proc/asound/cards"
 #define SAMPLECOUNT 441*5*2*2
 
+#define AAUDIO_NANOS_PER_MICROSECOND ((int64_t)1000)
+#define AAUDIO_NANOS_PER_MILLISECOND (AAUDIO_NANOS_PER_MICROSECOND * 1000)
+#define AAUDIO_MILLIS_PER_SECOND     1000
+#define AAUDIO_NANOS_PER_SECOND      (AAUDIO_NANOS_PER_MILLISECOND * AAUDIO_MILLIS_PER_SECOND)
 #define HDMI_BITSTREAM_BYPASS "ELD Bypass Switch"
+#define AUDIO_PARAMETER_MIRROR_SRC_ADDRESS "mirroring_src"
+#define AUDIO_PARAMETER_MIRROR_DST_ADDRESS "mirroring_dst"
+#define AUDIO_PARAMETER_MIRRORING "mirroring"
+#define AUDIO_MIRROR_DEVICE_BUS "bus1000_mirror_device"
+
 
 static struct pcm_config pcm_config = {
     .channels = 2,
     .rate = 48000,
-    .period_size = 480,
+    .period_size = 960,
     .period_count = 4,
     .format = PCM_FORMAT_S16_LE,
 };
@@ -167,6 +173,20 @@ static struct pcm_config pcm_config_direct = {
 #else
     .format = PCM_FORMAT_S24_LE,
 #endif
+};
+
+#define LOW_LATENCY_PERIOD_SIZE 360
+#define LOW_LATENCY_PERIOD_NUMBER 2
+
+struct pcm_config pcm_config_out_low_latency = {
+    .channels = 2,
+    .rate = 48000,
+    .period_size = LOW_LATENCY_PERIOD_SIZE,
+    .period_count = LOW_LATENCY_PERIOD_NUMBER,
+    .format = PCM_FORMAT_S16_LE,
+    .start_threshold = LOW_LATENCY_PERIOD_SIZE / 4,
+    .stop_threshold = INT_MAX,
+    .avail_min = LOW_LATENCY_PERIOD_SIZE / 4,
 };
 
 static const struct route_config media_speaker = {
@@ -289,6 +309,57 @@ static const struct route_config * const route_configs[IN_SOURCE_TAB_SIZE]
         &communication_headphones,  /* OUT_DEVICE_HEADPHONES */
         &bluetooth_sco,             /* OUT_DEVICE_BT_SCO */
         &speaker_and_headphones     /* OUT_DEVICE_SPEAKER_AND_HEADSET */
+    }
+};
+
+static struct dev_info virtual_dev[] =
+{
+    {
+        .id = "bus0_media_out",
+        .card = SND_OUT_VIRTUAL_CARD_SPEAKER,
+        .device = SND_OUT_VIRTUAL_NODE_SPEAKER_0,
+    },
+
+    {
+        .id = "bus1_navigation_out",
+        .card = SND_OUT_VIRTUAL_CARD_SPEAKER,
+        .device = SND_OUT_VIRTUAL_NODE_SPEAKER_1,
+    },
+
+    {
+        .id = "bus6_notification_out",
+        .card = SND_OUT_VIRTUAL_CARD_SPEAKER,
+        .device = SND_OUT_VIRTUAL_NODE_SPEAKER_2,
+    },
+
+    {
+        .id = "bus4_call_out",
+        .card = SND_OUT_VIRTUAL_CARD_SPEAKER,
+        .device = SND_OUT_VIRTUAL_NODE_SPEAKER_3,
+    },
+
+    {
+        .id = "bus100_audio_zone_1",
+        .card = SND_OUT_VIRTUAL_CARD_SPEAKER,
+        .device = SND_OUT_VIRTUAL_NODE_SPEAKER_5,
+    },
+
+    {
+        .id = "bus101_audio_zone_1",
+        .card = SND_OUT_VIRTUAL_CARD_SPEAKER,
+        .device = SND_OUT_VIRTUAL_NODE_SPEAKER_6,
+    },
+
+    {
+        .id = "bus200_audio_zone_2",
+        .card = SND_OUT_VIRTUAL_CARD_SPEAKER,
+        .device = SND_OUT_VIRTUAL_NODE_SPEAKER_6,
+    },
+
+    {
+        .id = "bus300_audio_zone_3",
+        .card = SND_OUT_VIRTUAL_CARD_SPEAKER,
+        .device = SND_OUT_VIRTUAL_NODE_SPEAKER_7,
     }
 };
 
@@ -425,6 +496,15 @@ int get_input_source_id(audio_source_t source)
     default:
         return IN_SOURCE_NONE;
     }
+}
+static int64_t get_nanoseconds() {
+    struct timespec time;
+    clockid_t clockId = CLOCK_MONOTONIC;
+    int result = clock_gettime(clockId, &time);
+    if (result < 0) {
+        return -errno;
+    }
+    return (time.tv_sec * AAUDIO_NANOS_PER_SECOND) + time.tv_nsec;
 }
 
 /**
@@ -619,6 +699,7 @@ struct dev_proc_info SPEAKER_OUT_NAME[] = /* add codes& dai name here*/
     {"rockchiprt5670c", NULL,},
     {"rockchiprt5672c", NULL,},
     {"rk3528acodec",    NULL},
+    {"rockchiplowlate", NULL},
     {NULL, NULL}, /* Note! Must end with NULL, else will cause crash */
 };
 
@@ -682,6 +763,7 @@ struct dev_proc_info MIC_IN_NAME[] =
     {"rockchiprt5640c", NULL,},
     {"rockchiprt5670c", NULL,},
     {"rockchiprt5672c", NULL,},
+    {"rockchiplowlate", NULL,},
     {NULL, NULL}, /* Note! Must end with NULL, else will cause crash */
 };
 
@@ -907,6 +989,18 @@ static bool get_specified_in_dev(struct dev_info *devinfo,
     return false;
 }
 
+static struct dev_info *get_virtual_out_dev(const char *address)
+{
+    int i;
+
+    for (i = 0; i < ARRAY_SIZE(virtual_dev); i++)
+        if (strcmp(virtual_dev[i].id, address) == 0) {
+            return &virtual_dev[i];
+        }
+
+    return NULL;
+}
+
 static bool is_specified_in_sound_card(char *id, struct dev_proc_info *match)
 {
     int i = 0;
@@ -987,6 +1081,7 @@ static void read_out_sound_card(struct stream_out *out)
         }
         ALOGD("card%d id:%s", card, id);
         get_specified_out_dev(&device->dev_out[SND_OUT_SOUND_CARD_SPEAKER], card, id, SPEAKER_OUT_NAME);
+        get_specified_out_dev(&device->dev_out[SND_OUT_SOUND_CARD_LOW_LATENCY], card, id, SPEAKER_OUT_NAME);
         get_specified_out_dev(&device->dev_out[SND_OUT_SOUND_CARD_HDMI], card, id, HDMI_OUT_NAME);
         get_specified_out_dev(&device->dev_out[SND_OUT_SOUND_CARD_HDMI_1], card, id, HDMI_1_OUT_NAME);
         get_specified_out_dev(&device->dev_out[SND_OUT_SOUND_CARD_SPDIF], card, id, SPDIF_OUT_NAME);
@@ -1037,6 +1132,7 @@ static void read_in_sound_card(struct stream_in *in)
         /* set HDMI audio input info if need hdmi audio input */
         get_specified_in_dev(&device->dev_in[SND_IN_SOUND_CARD_HDMI], card, id, HDMI_IN_NAME);
         get_specified_in_dev(&device->dev_in[SND_IN_SOUND_CARD_BT], card, id, BT_IN_NAME);
+        get_specified_in_dev(&device->dev_in[SND_IN_SOUND_CARD_LOW_LATENCY], card, id, MIC_IN_NAME);
     }
     dumpdev_info("in", device->dev_in, SND_IN_SOUND_CARD_MAX);
     return ;
@@ -1287,15 +1383,9 @@ static int start_output_stream(struct stream_out *out)
     int ret = 0;
     int card = (int)SND_OUT_SOUND_CARD_UNKNOWN;
     int device = 0;
+    audio_devices_t route_device = 0;
+    struct dev_info *virtual_dev = NULL;
     // set defualt value to true for compatible with mid project
-
-    /*
-     * WORKAROUND: Do not open the same sound card with voice session's,
-     * because we have not supported for digital mix in libtinyalsa.
-     */
-    if (adev->mode == AUDIO_MODE_IN_CALL) {
-        return 0;
-    }
 
     out->disabled = false;
     read_out_sound_card(out);
@@ -1306,6 +1396,19 @@ static int start_output_stream(struct stream_out *out)
 #endif
 #endif
 
+    if (adev->mirror_enable && (strcmp(out->address, AUDIO_MIRROR_DEVICE_BUS) == 0)) {
+        out->num_configs = 0;
+        struct listnode *node;
+        list_for_each (node, &adev->mirror_devices.dst.dst_list) {
+            struct mirror_dst *dst = node_to_item(node, struct mirror_dst, dst_list);
+            if (dst && out->num_configs < AUDIO_PATCH_PORTS_MAX) {
+                out->devices[out->num_configs] = AUDIO_DEVICE_OUT_BUS;
+                out->mirror_dst_address[out->num_configs] = dst->dst_address;
+                out->num_configs++;
+            }
+        }
+    }
+
     if (out->num_configs == 0) {
         out->num_configs = 1;
         out->devices[0] = out->device;
@@ -1314,7 +1417,7 @@ static int start_output_stream(struct stream_out *out)
     for (int i = 0; i < out->num_configs; ++i) {
         ALOGD("%s: i = %d, device = 0x%x", __FUNCTION__, i, out->devices[i]);
         if (out->devices[i] == AUDIO_DEVICE_OUT_AUX_DIGITAL) {
-            audio_devices_t route_device = out->devices[i];
+            route_device = out->devices[i];
             if (adev->owner[SOUND_CARD_HDMI] == NULL) {
                 card = adev->dev_out[SND_OUT_SOUND_CARD_HDMI].card;
                 device =adev->dev_out[SND_OUT_SOUND_CARD_HDMI].device;
@@ -1345,45 +1448,52 @@ static int start_output_stream(struct stream_out *out)
 
         if (out->devices[i] == AUDIO_DEVICE_OUT_SPEAKER ||
             out->devices[i] == AUDIO_DEVICE_OUT_WIRED_HEADSET ||
-            out->devices[i] == AUDIO_DEVICE_OUT_WIRED_HEADPHONE ||
-            out->devices[i] == AUDIO_DEVICE_OUT_BUS) {
-            audio_devices_t route_device = out->devices[i];
-            route_pcm_card_open(adev->dev_out[SND_OUT_SOUND_CARD_SPEAKER].card, getRouteFromDevice(route_device));
-            if (out->address == NULL) {
-                card = adev->dev_out[SND_OUT_SOUND_CARD_SPEAKER].card;
-                device = adev->dev_out[SND_OUT_SOUND_CARD_SPEAKER].device;
-            } else {
-                if (strcmp(out->address, "bus0_media_out") == 0) {
-                    card = 3;
-                    device = 0;
-                } else if (strcmp(out->address, "bus1_navigation_out") == 0) {
-                     card = 3;
-                     device = 1;
-                } else if (strcmp(out->address, "bus2_voice_command_out") == 0) {
-                     card = 3;
-                     device = 2;
-                } else if (strcmp(out->address, "bus4_call_out") == 0) {
-                     card = 3;
-                     device = 3;
-                } else if (strcmp(out->address, "bus6_notification_out") == 0) {
-                     card = 3;
-                     device = 4;
-                } else if (strcmp(out->address, "bus100_audio_zone_1") == 0) {
-                    card = 3;
-                    device = 5;
-                } else if (strcmp(out->address, "bus200_audio_zone_2") == 0) {
-                    card = 3;
-                    device = 6;
-                } else if (strcmp(out->address, "bus300_audio_zone_3") == 0) {
-                    card = 3;
-                    device = 7;
-                } else {
-                    card = 3;
-                    device = 0;
-                }
-            }
-            ALOGD("%s: card = %d, device = 0x%x, addr: %s", __FUNCTION__, card, device, out->address);
+            out->devices[i] == AUDIO_DEVICE_OUT_WIRED_HEADPHONE) {
+#ifndef SUPPORT_AUDIO_VIRTUAL_CARD
+            route_device = route_device | out->devices[i];
+            route_pcm_card_open(
+                    adev->dev_out[SND_OUT_SOUND_CARD_SPEAKER].card,
+                    getRouteFromDevice(route_device));
+
+            card = adev->dev_out[SND_OUT_SOUND_CARD_SPEAKER].card;
+            device = adev->dev_out[SND_OUT_SOUND_CARD_SPEAKER].device;
+#else
+            card = SND_OUT_VIRTUAL_CARD_SPEAKER;
+            device = SND_OUT_VIRTUAL_NODE_SPEAKER_0;
+#endif
+            ALOGD("%s() device 0x%x open pcmC%dD%dp", __func__, out->devices[i], card, device);
             ret = open_pcm(card, device, (int)SND_OUT_SOUND_CARD_SPEAKER, out);
+            if (ret < 0) return ret;
+        }
+
+        if (out->devices[i] == AUDIO_DEVICE_OUT_BUS) {
+#ifndef SUPPORT_AUDIO_VIRTUAL_CARD
+            route_device = route_device | out->devices[i];
+            route_pcm_card_open(
+                    adev->dev_out[SND_OUT_SOUND_CARD_SPEAKER].card,
+                    getRouteFromDevice(route_device));
+
+            card = adev->dev_out[SND_OUT_SOUND_CARD_SPEAKER].card;
+            device = adev->dev_out[SND_OUT_SOUND_CARD_SPEAKER].device;
+#else
+            if (strcmp(out->address, AUDIO_MIRROR_DEVICE_BUS) != 0)
+                virtual_dev = get_virtual_out_dev(out->address);
+            else if (strcmp(out->address, AUDIO_MIRROR_DEVICE_BUS) == 0)
+                virtual_dev = get_virtual_out_dev(out->mirror_dst_address[i]);
+            else
+                virtual_dev = NULL;
+
+            if (virtual_dev) {
+                card = virtual_dev->card;
+                device = virtual_dev->device;
+            } else {
+                card = SND_OUT_VIRTUAL_CARD_SPEAKER;
+                device = SND_OUT_VIRTUAL_NODE_SPEAKER_0;
+            }
+#endif
+            ALOGD("%s() device 0x%x open pcmC%dD%dp, addr: %s",
+                    __func__, out->devices[i], card, device, out->address);
+            ret = open_pcm(card, device, (int)SND_OUT_SOUND_CARD_TDM, out);
             if (ret < 0) return ret;
         }
 
@@ -1688,13 +1798,42 @@ static int start_input_stream(struct stream_in *in)
     } else {
         ALOGD("open build mic");
         in->config = &pcm_config_in;
+
+#ifndef SUPPORT_AUDIO_VIRTUAL_CARD
         card = adev->dev_in[SND_IN_SOUND_CARD_MIC].card;
         device =  adev->dev_in[SND_IN_SOUND_CARD_MIC].device;
 
         if (card != SND_IN_SOUND_CARD_UNKNOWN) {
+            ALOGD("%s() device 0x%x open pcmC%dD%dc, addr: %s",
+                    __func__, in->device, card, device, in->address);
             route_pcm_card_open(card, getRouteFromDevice(in->device | AUDIO_DEVICE_BIT_IN));
             in->pcm = pcm_open(card, device, PCM_IN | PCM_MONOTONIC, in->config);
         }
+#else
+        /* AOSP built-in Mic address = "bottom" or "back" */
+        if (in->address != NULL && strlen(in->address) > 0 &&
+            strcmp(in->address, AUDIO_BOTTOM_MICROPHONE_ADDRESS) != 0 &&
+            strcmp(in->address, AUDIO_BACK_MICROPHONE_ADDRESS) != 0) {
+            card = SND_OUT_VIRTUAL_CARD_SPEAKER;
+            device = SND_IN_VIRTUAL_NODE_MIC_0;
+
+            if (card != SND_IN_SOUND_CARD_UNKNOWN) {
+                ALOGD("%s() device 0x%x open pcmC%dD%dc, addr: %s",
+                        __func__, in->device, card, device, in->address);
+                in->pcm = pcm_open(card, device, PCM_IN | PCM_MONOTONIC, in->config);
+            }
+        } else {
+            card = adev->dev_in[SND_IN_SOUND_CARD_MIC].card;
+            device =  adev->dev_in[SND_IN_SOUND_CARD_MIC].device;
+
+            if (card != SND_IN_SOUND_CARD_UNKNOWN) {
+                ALOGD("%s() device 0x%x open pcmC%dD%dc, addr: %s",
+                        __func__, in->device, card, device, in->address);
+                route_pcm_card_open(card, getRouteFromDevice(in->device | AUDIO_DEVICE_BIT_IN));
+                in->pcm = pcm_open(card, device, PCM_IN | PCM_MONOTONIC, in->config);
+            }
+        }
+#endif
 
 #ifdef RK_DENOISE_ENABLE
         {
@@ -2067,6 +2206,106 @@ int out_dump(const struct audio_stream *stream, int fd)
     }
     return 0;
 }
+/*
+ * streams list management
+ */
+static void adev_add_address_to_list(
+    struct audio_device* adev, struct listnode* list, struct listnode* address_node) {
+    list_add_tail(list, address_node);
+}
+
+ int stream_get_mirror_dst(struct audio_device *dev, const char *str) {
+
+    char delimiter[2] = ",";
+    char *copy = strdup(str);
+    char *temp;
+
+    char *token = strtok_r(copy, delimiter, &temp);
+    while (token != NULL) {
+        struct mirror_dst *node = (struct mirror_dst *)malloc(sizeof(struct mirror_dst));
+        if (node == NULL) {
+            return-ENOMEM;
+        }
+        node->dst_address = strdup(token);
+        adev_add_address_to_list(dev, &dev->mirror_devices.dst.dst_list, &node->dst_list);
+        if (node->dst_address == NULL) {
+            return-ENOMEM;
+        }
+        token = strtok_r(NULL, delimiter, &temp);
+    }
+
+    free(copy);
+    return 0;
+}
+
+static int stream_free_mirror_paramters(struct audio_device *adev) {
+    int ret = 0;
+
+    if (adev->mirror_devices.src_address) {
+        free(adev->mirror_devices.src_address);
+        adev->mirror_devices.src_address = NULL;
+    }
+
+    struct listnode *current_node, *next_node;
+    list_for_each_safe (current_node, next_node, &adev->mirror_devices.dst.dst_list) {
+        list_remove(current_node);
+        if (current_node) {
+            struct mirror_dst *dst = node_to_item(current_node, struct mirror_dst, dst_list);
+            free(dst->dst_address);
+            free(dst);
+        }
+    }
+    return ret;
+}
+
+
+static int stream_get_mirror_paramters(struct audio_device *adev, const char *kvpairs) {
+    struct str_parms *parms;
+    char value[256];
+    int ret = 0;
+    int status = 0;
+    unsigned int val;
+
+    ALOGD("%s: kvpairs = %s", __func__, kvpairs);
+
+    parms = str_parms_create_str(kvpairs);
+    //get mirror on/off
+    ret = str_parms_get_str(parms, AUDIO_PARAMETER_MIRRORING,
+                            value, sizeof(value));
+
+    if (strcmp(value, "off") == 0) {
+        adev->mirror_enable = false;
+        stream_free_mirror_paramters(adev);
+        return ret;
+    }
+
+    //get mirror src
+    ret = str_parms_get_str(parms, AUDIO_PARAMETER_MIRROR_SRC_ADDRESS,
+                            value, sizeof(value));
+    if (ret < 0) {
+        return ret;
+    }
+
+    if (adev->mirror_devices.src_address && (strcmp(value, adev->mirror_devices.src_address) == 0)) {
+        ALOGD("src address :%s is current mirrored ", adev->mirror_devices.src_address);
+        return ret;
+    }
+    adev->mirror_devices.src_address = calloc(strlen(value) + 1, sizeof(char));
+    strncpy((char *)adev->mirror_devices.src_address, value, strlen(value));
+
+    //get mirror dst
+    ret = str_parms_get_str(parms, AUDIO_PARAMETER_MIRROR_DST_ADDRESS,
+                            value, sizeof(value));
+
+    if (ret <= 0) {
+        return ret;
+    }
+    stream_get_mirror_dst(adev, value);
+    adev->mirror_enable = true;
+
+    return 0;
+}
+
 /**
  * @brief out_set_parameters
  *
@@ -2781,9 +3020,9 @@ false_alarm:
                         ((i == SND_OUT_SOUND_CARD_SPDIF) && (adev->owner[SOUND_CARD_SPDIF] != (int*)out) && (adev->owner[SOUND_CARD_SPDIF] != NULL))){
                         continue;
                     }
-                    #ifndef SUPPORT_AUDIO_ADSP
-                        platform_software_apply_gain(out, (void *)buffer, bytes);
-                    #endif
+#ifndef SUPPORT_AUDIO_DSP_DEVICE
+                    platform_software_apply_gain(out, (void *)buffer, bytes);
+#endif
                     ret = pcm_write(out->pcm[i], (void *)buffer, bytes);
                     if (ret != 0) {
                         ALOGD("%s:%d pcm_write error, errno = %d, %s",
@@ -2908,7 +3147,7 @@ static int out_get_presentation_position(const struct audio_stream_out *stream,
     // not the total played since start.  The current behavior should be safe because the
     // cases where both cards are active are marginal.
     for (i = 0; i < SND_OUT_SOUND_CARD_MAX; i++)
-        if (out->pcm[i]) {
+        if (out->pcm[i] && (i != SND_OUT_SOUND_CARD_LOW_LATENCY)) {
             unsigned int avail;
             //ALOGD("===============%s,%d==============",__FUNCTION__,__LINE__);
             if (pcm_get_htimestamp(out->pcm[i], &avail, timestamp) == 0) {
@@ -2930,6 +3169,153 @@ static int out_get_presentation_position(const struct audio_stream_out *stream,
     pthread_mutex_unlock(&out->lock);
 
     return ret;
+}
+
+static int open_pcm_mmap(int card, int device, int index, struct stream_out *out)
+{
+    struct audio_device *adev = out->dev;
+    if (card == (int)SND_OUT_SOUND_CARD_UNKNOWN) {
+        ALOGE("open pcm mmap invalid card num.");
+        return -EINVAL;
+    }
+    out->config = pcm_config_out_low_latency;
+
+    if (out->pcm[index]) {
+        pcm_close(out->pcm[index]);
+        out->pcm[index] = NULL;
+    }
+    out->pcm[index] = pcm_open(card, device, (PCM_OUT | PCM_MMAP | PCM_NOIRQ | PCM_MONOTONIC), &out->config);
+
+    if (out->pcm[index] && !pcm_is_ready(out->pcm[index])) {
+        ALOGE("%s failed: %s,card number = %d", __func__,
+            pcm_get_error(out->pcm[index]), card);
+        pcm_close(out->pcm[index]);
+        return -ENOMEM;
+    }
+
+    return 0;
+}
+
+static int out_create_mmap_buffer(const struct audio_stream_out *stream,
+                                  int32_t min_size_frames,
+                                  struct audio_mmap_buffer_info *info)
+{
+    struct stream_out *out = (struct stream_out *)stream;
+
+    struct audio_device *adev = out->dev;
+    int ret = 0;
+    unsigned int offset1;
+    unsigned int frames1;
+    uint32_t mmap_size;
+    uint32_t buffer_size;
+    unsigned int card;
+    unsigned int device;
+    ALOGE("%s: info = %p, min_size_frames = %d", __func__, info, min_size_frames);
+
+    pthread_mutex_lock(&out->lock);
+    read_out_sound_card(out);
+    open_sound_card_policy(out);
+
+    audio_devices_t route_device = out->devices[0];
+    route_pcm_card_open(adev->dev_out[SND_OUT_SOUND_CARD_LOW_LATENCY].card, getRouteFromDevice(route_device));
+
+
+    card = 1;
+    device = 0;
+    char value[PROPERTY_VALUE_MAX];
+    if (property_get("aaudio.mmap_card", value, NULL) > 0) {
+        sscanf(value, "card:%ddev:%d", &card, &device);
+    }
+
+    ALOGD("%s: card = %d, device = 0x%x, addr: %s", __FUNCTION__, card, device, out->address);
+    ret = open_pcm_mmap(card, device, (int)SND_OUT_SOUND_CARD_LOW_LATENCY, out);
+    if (ret < 0) {
+        pthread_mutex_unlock(&out->lock);
+        ALOGD(" open_pcm_mmap failed ret :%d ", ret);
+        return ret;
+    }
+
+
+    ret = pcm_mmap_begin(out->pcm[SND_OUT_SOUND_CARD_LOW_LATENCY], &info->shared_memory_address, &offset1, &frames1);
+
+    info->flags |= AUDIO_MMAP_APPLICATION_SHAREABLE;
+    info->buffer_size_frames = out->config.period_count * out->config.period_size;
+    buffer_size = pcm_frames_to_bytes(out->pcm[SND_OUT_SOUND_CARD_LOW_LATENCY], info->buffer_size_frames);
+    info->burst_size_frames = out->config.period_size;
+    info->shared_memory_fd = pcm_get_poll_fd(out->pcm[SND_OUT_SOUND_CARD_LOW_LATENCY]);
+    ret = pcm_mmap_commit(out->pcm[SND_OUT_SOUND_CARD_LOW_LATENCY], 0, out->config.period_size);
+
+    adev->out_device |= out->device;
+    pthread_mutex_unlock(&out->lock);
+    ALOGD("%s: fd: %d, address:%p", __func__, info->shared_memory_fd, info->shared_memory_address);
+
+    return 0;
+}
+
+static int out_get_mmap_position(const struct audio_stream_out *stream,
+                                  struct audio_mmap_position *position)
+{
+    int ret = 0;
+    struct stream_out *out = (struct stream_out *)stream;
+
+    pthread_mutex_lock(&out->lock);
+    if (position == NULL) {
+        pthread_mutex_unlock(&out->lock);
+        return -EINVAL;
+    }
+    position->position_frames = 0;
+    struct timespec ts = { 0, 0 };
+    if (out->pcm[SND_OUT_SOUND_CARD_LOW_LATENCY]) {
+        ret = pcm_mmap_get_hw_ptr(out->pcm[SND_OUT_SOUND_CARD_LOW_LATENCY], (unsigned int *)&position->position_frames, &ts);
+        if (ret < 0) {
+            ALOGE("%s: %s", __func__, pcm_get_error(out->pcm[SND_OUT_SOUND_CARD_LOW_LATENCY]));
+        }
+    }
+
+    position->time_nanoseconds = get_nanoseconds();
+    pthread_mutex_unlock(&out->lock);
+    return 0;
+}
+
+static int out_stop(const struct audio_stream_out* stream)
+{
+    struct stream_out *out = (struct stream_out *)stream;
+    int ret = -ENOSYS;
+
+    pthread_mutex_lock(&out->lock);
+    if (out->pcm[SND_OUT_SOUND_CARD_LOW_LATENCY]) {
+       pcm_stop(out->pcm[SND_OUT_SOUND_CARD_LOW_LATENCY]);
+       pcm_close(out->pcm[SND_OUT_SOUND_CARD_LOW_LATENCY]);
+       out->pcm[SND_OUT_SOUND_CARD_LOW_LATENCY] = NULL;
+       out->playback_started = false;
+    }
+
+    pthread_mutex_unlock(&out->lock);
+
+    return 0;
+}
+
+static int out_start(const struct audio_stream_out* stream)
+{
+    struct stream_out *out = (struct stream_out *)stream;
+    int ret = -ENOSYS;
+    pthread_mutex_lock(&out->lock);
+
+    if (!out->playback_started && out->pcm[SND_OUT_SOUND_CARD_LOW_LATENCY] != NULL) {
+        ret = pcm_prepare(out->pcm[SND_OUT_SOUND_CARD_LOW_LATENCY]);
+        if (ret < 0) {
+            goto exit;
+        }
+        ret = pcm_mmap_commit(out->pcm[SND_OUT_SOUND_CARD_LOW_LATENCY], 0, out->config.period_size);
+        ret = pcm_start(out->pcm[SND_OUT_SOUND_CARD_LOW_LATENCY]);
+        if (ret == 0) {
+            out->playback_started = true;
+        }
+    }
+
+exit:
+    pthread_mutex_unlock(&out->lock);
+    return 0;
 }
 
 /**
@@ -3500,6 +3886,142 @@ static int in_get_active_microphones(const struct audio_stream_in *stream,
     return 0;
 }
 
+static int open_pcm_mmap_in(int card, int device, struct stream_in *in)
+{
+    if (card == (int)SND_OUT_SOUND_CARD_UNKNOWN) {
+        ALOGE("invalid card num.");
+        return -EINVAL;
+    }
+    in->config = &pcm_config_in_low_latency;
+    if (in->pcm) {
+        ALOGD("pcm close :%p", in->pcm);
+        pcm_close(in->pcm);
+        in->pcm = NULL;
+    }
+    in->pcm = pcm_open(card, device, (PCM_IN | PCM_MMAP | PCM_NOIRQ | PCM_MONOTONIC), in->config);
+    if (in->pcm && !pcm_is_ready(in->pcm)) {
+        ALOGE("%s failed: %s,card number = %d", __func__,
+            pcm_get_error(in->pcm), card);
+        pcm_close(in->pcm);
+        pthread_mutex_unlock(&in->lock);
+        return -ENOMEM;
+    }
+
+    return 0;
+}
+
+static int in_create_mmap_buffer(const struct audio_stream_in *stream,
+                                  int32_t min_size_frames,
+                                  struct audio_mmap_buffer_info *info)
+{
+    int ret = 0;
+    unsigned int offset1;
+    unsigned int frames1;
+    uint32_t mmap_size;
+    unsigned int card;
+    unsigned int device;
+    struct stream_in *in = (struct stream_in *)stream;
+    struct audio_device *adev = in->dev;
+
+    pthread_mutex_lock(&in->lock);
+    pthread_mutex_lock(&adev->lock);
+    read_in_sound_card(in);
+    card = adev->dev_in[SND_IN_SOUND_CARD_LOW_LATENCY].card;
+    device =  adev->dev_in[SND_IN_SOUND_CARD_LOW_LATENCY].device;
+
+    if (card != SND_IN_SOUND_CARD_UNKNOWN) {
+        route_pcm_card_open(card, getRouteFromDevice(in->device | AUDIO_DEVICE_BIT_IN));
+    }
+
+    // TODO: shoud not be hardcode here
+    card = 1;
+    device = 0;
+
+    char value[PROPERTY_VALUE_MAX];
+    if (property_get("aaudio.mmap_card", value, NULL) > 0) {
+        sscanf(value, "card:%ddev:%d", &card, &device);
+    }
+
+    ret = open_pcm_mmap_in(card, device, in);
+    if (ret < 0)  {
+        ALOGD("open pcm mmap failed ret = %d", ret);
+        goto exit;
+    }
+    ret = pcm_mmap_begin(in->pcm, &info->shared_memory_address, &offset1, &frames1);
+
+    info->flags |= AUDIO_MMAP_APPLICATION_SHAREABLE;
+    info->buffer_size_frames = in->config->period_count * in->config->period_size;
+    info->burst_size_frames = in->config->period_size;
+    info->shared_memory_fd = pcm_get_poll_fd(in->pcm);
+    ret = pcm_mmap_commit(in->pcm, 0, in->config->period_size);
+
+exit:
+    pthread_mutex_unlock(&adev->lock);
+    pthread_mutex_unlock(&in->lock);
+
+    ALOGD("%s: fd: %d, address:%p", __func__, info->shared_memory_fd, info->shared_memory_address);
+    return 0;
+}
+
+static int in_get_mmap_position(const struct audio_stream_in *stream,
+                                  struct audio_mmap_position *position)
+{
+    int ret = 0;
+    struct stream_in *in = (struct stream_in *)stream;
+
+    pthread_mutex_lock(&in->lock);
+    if (position == NULL) {
+        return -EINVAL;
+    }
+
+    position->position_frames = 0;
+    struct timespec ts = { 0, 0 };
+    if (in->pcm) {
+        ret = pcm_mmap_get_hw_ptr(in->pcm, (unsigned int *)&position->position_frames, &ts);
+        if (ret < 0) {
+            ALOGE("%s: %s", __func__, pcm_get_error(in->pcm));
+        }
+    }
+
+    position->time_nanoseconds = get_nanoseconds();
+    pthread_mutex_unlock(&in->lock);
+
+    return 0;
+}
+
+static int in_stop(const struct audio_stream_in* stream)
+{
+    struct stream_in *in = (struct stream_in *)stream;
+
+    pthread_mutex_lock(&in->lock);
+    if (in->pcm) {
+       pcm_stop(in->pcm);
+       pcm_close(in->pcm);
+       in->pcm = NULL;
+       in->capture_started = false;
+    }
+
+    pthread_mutex_unlock(&in->lock);
+    return 0;
+}
+
+static int in_start(const struct audio_stream_in* stream)
+{
+    int ret = 0;
+    struct stream_in *in = (struct stream_in *)stream;
+
+    pthread_mutex_lock(&in->lock);
+    if (!in->capture_started) {
+        ret = pcm_start(in->pcm);
+        if (ret == 0) {
+            in->capture_started = true;
+        }
+    }
+
+    pthread_mutex_unlock(&in->lock);
+    return 0;
+}
+
 /*
  * get support channels mask of hdmi from parsing edid of hdmi
  */
@@ -3724,25 +4246,6 @@ static int adev_open_output_stream(struct audio_hw_device *dev,
         type = OUTPUT_LOW_LATENCY;
     }
 
-    if (address) {
-        out->address = calloc(strlen(address) + 1, sizeof(char));
-        strncpy((char *)out->address, address, strlen(address));
-
-        hashmapPut(adev->out_bus_stream_map, (void *)out->address, out);
-
-        /* TODO: read struct audio_gain from audio_policy_configuration */
-        out->gain_stage = (struct audio_gain) {
-            .min_value = -3200,
-            .max_value = 600,
-            .step_value = 100,
-        };
-        out->amplitude_ratio = 1.0;
-        ALOGD("%s Routing %s", __func__, out->address);
-    }
-
-    ALOGD("out->config.rate = %d, out->config.channels = %d out->config.format = %d",
-          out->config.rate, out->config.channels, out->config.format);
-
     out->stream.common.get_sample_rate = out_get_sample_rate;
     out->stream.common.set_sample_rate = out_set_sample_rate;
     out->stream.common.get_buffer_size = out_get_buffer_size;
@@ -3763,6 +4266,36 @@ static int adev_open_output_stream(struct audio_hw_device *dev,
     out->stream.get_presentation_position = out_get_presentation_position;
     out->handle = handle;
     out->dev = adev;
+
+    out->mmap_noirq_mode = false;
+    if (flags & AUDIO_OUTPUT_FLAG_MMAP_NOIRQ) {
+        ALOGD("open mmap output");
+        out->stream.start = out_start;
+        out->stream.stop = out_stop;
+        out->stream.create_mmap_buffer = out_create_mmap_buffer;
+        out->stream.get_mmap_position = out_get_mmap_position;
+        out->playback_started = false;
+        out->mmap_noirq_mode = true;
+    }
+
+    if (address && !out->mmap_noirq_mode) {
+        out->address = calloc(strlen(address) + 1, sizeof(char));
+        strncpy((char *)out->address, address, strlen(address));
+
+        hashmapPut(adev->out_bus_stream_map, (void *)out->address, out);
+
+        /* TODO: read struct audio_gain from audio_policy_configuration */
+        out->gain_stage = (struct audio_gain) {
+            .min_value = -3200,
+            .max_value = 600,
+            .step_value = 100,
+        };
+        out->amplitude_ratio = 1.0;
+        ALOGD("%s Routing %s", __func__, out->address);
+    }
+
+    ALOGD("out->config.rate = %d, out->config.channels = %d out->config.format = %d",
+          out->config.rate, out->config.channels, out->config.format);
 
     out->standby = true;
     out->nframes = 0;
@@ -3801,7 +4334,7 @@ static void adev_close_output_stream(struct audio_hw_device *dev,
     {
         struct stream_out *out = (struct stream_out *)stream;
         device_lock(out->dev);
-        if (out->address) {
+        if (out->address && !out->mmap_noirq_mode) {
             hashmapRemove(adev->out_bus_stream_map, (void *)out->address);
             free((void *)out->address);
         }
@@ -3819,6 +4352,7 @@ static void adev_close_output_stream(struct audio_hw_device *dev,
     }
 #endif
 
+    out_stop(stream);
     free(stream);
 }
 
@@ -3861,7 +4395,7 @@ static int adev_set_parameters(struct audio_hw_device *dev, const char *kvpairs)
     ret = str_parms_get_str(parms, AUDIO_PARAMETER_KEY_SCREEN_STATE, // screen_state
                             value, sizeof(value));
     if (ret >= 0) {
-        if(strcmp(value,"on") == 0){
+        if(strcmp(value,"on") == 0) {
             adev->screenOff = false;
         } else if(strcmp(value,"off") == 0){
             adev->screenOff = true;
@@ -3875,6 +4409,11 @@ static int adev_set_parameters(struct audio_hw_device *dev, const char *kvpairs)
 
     }
 #endif
+
+    ret = stream_get_mirror_paramters(adev, kvpairs);
+    if (ret >= 0) {
+        ALOGD("get mirror parameter success");
+    }
 
     ret = str_parms_get_str(parms, AUDIO_PARAMETER_KEY_BT_SCO_WB, value, sizeof(value));
     if (ret >= 0) {
@@ -3899,10 +4438,10 @@ static int adev_set_parameters(struct audio_hw_device *dev, const char *kvpairs)
         ret = str_parms_get_str(parms, AUDIO_PARAMETER_HFP_ENABLE, value, sizeof(value));
         if(ret >= 0) {
             if (!strncmp(value,"true",sizeof(value))) {
-                if (!adev->hfp_enable)
+                if (!adev->hfp.hfp_enable)
                     audio_hfp_run(adev);
             } else {
-                if (adev->hfp_enable)
+                if (adev->hfp.hfp_enable)
                     audio_hfp_stop(adev);
             }
         }
@@ -3912,7 +4451,7 @@ static int adev_set_parameters(struct audio_hw_device *dev, const char *kvpairs)
         if (ret >= 0) {
             rate = atoi(value);
             if (rate == AUDIO_HFP_RATE_8K || rate == AUDIO_HFP_RATE_16K)
-                audio_hfp_set_sample_rate(rate);
+                audio_hfp_set_sample_rate(adev, rate);
             else
                ALOGE("Unsupported rate..");
         }
@@ -4102,6 +4641,11 @@ static int adev_set_mic_mute(struct audio_hw_device *dev, bool state)
 
     if (adev->mode == AUDIO_MODE_IN_CALL) {
         voice_set_mic_mute(adev, state);
+
+#ifdef SUPPORT_AUDIO_HAL_HFP_HF
+        if (adev->hfp.hfp_enable)
+            audio_hfp_set_mute(adev, state);
+#endif
     }
 
     return 0;
@@ -4161,15 +4705,15 @@ static int adev_open_input_stream(struct audio_hw_device *dev,
                                   struct audio_config *config,
                                   struct audio_stream_in **stream_in,
                                   audio_input_flags_t flags,
-                                  const char *address __unused,
+                                  const char *address,
                                   audio_source_t source __unused)
 {
     struct audio_device *adev = (struct audio_device *)dev;
     struct stream_in *in;
     int ret;
 
-    ALOGD("audio hal adev_open_input_stream devices = 0x%x, flags = %d, config->samplerate = %d,config->channel_mask = %x",
-           devices, flags, config->sample_rate,config->channel_mask);
+    ALOGD("audio hal adev_open_input_stream devices = 0x%x, flags = %d, samplerate = %d, channel_mask = %x, address = %s",
+           devices, flags, config->sample_rate,config->channel_mask, address);
 
     *stream_in = NULL;
 #ifdef ALSA_IN_DEBUG
@@ -4219,6 +4763,14 @@ static int adev_open_input_stream(struct audio_hw_device *dev,
     in->stream.get_input_frames_lost = in_get_input_frames_lost;
     in->stream.get_active_microphones = in_get_active_microphones;
     in->stream.get_capture_position = in_get_capture_position;
+    if (flags & AUDIO_INPUT_FLAG_MMAP_NOIRQ) {
+        ALOGD("open mmap input");
+        in->stream.start = in_start;
+        in->stream.stop = in_stop;
+        in->stream.create_mmap_buffer = in_create_mmap_buffer;
+        in->stream.get_mmap_position = in_get_mmap_position;
+        in->capture_started = false;
+    }
 
 #ifdef RK_DENOISE_ENABLE
     in->mDenioseState = NULL;
@@ -4257,6 +4809,13 @@ static int adev_open_input_stream(struct audio_hw_device *dev,
 
     if (in->device == AUDIO_DEVICE_IN_HDMI) {
         goto out;
+    }
+
+    if (address) {
+        in->address = calloc(strlen(address) + 1, sizeof(char));
+        strncpy((char *)in->address, address, strlen(address));
+
+        ALOGE("%s Routing %s", __func__, in->address);
     }
 
 #ifdef AUDIO_3A
@@ -4315,11 +4874,18 @@ static void adev_close_input_stream(struct audio_hw_device *dev,
     }
 #endif
 
+     in_stop(stream);
+
 #ifdef RK_DENOISE_ENABLE
     if (in->mDenioseState)
         rkdenoise_destroy(in->mDenioseState);
     in->mDenioseState = NULL;
 #endif
+
+    if (in->address) {
+        free((void *)in->address);
+    }
+
     free(in->buffer);
     free(stream);
 }
@@ -4351,9 +4917,6 @@ static int adev_close(hw_device_t *device)
     //audio_route_free(adev->ar);
     route_uninit();
 
-#ifdef SUPPORT_AUDIO_ADSP
-    platform_adsp_free(adev);
-#endif
     free(device);
     return 0;
 }
@@ -4561,21 +5124,21 @@ static int adev_set_audio_port_config(struct audio_hw_device *dev,
     const char *bus_address = config->ext.device.address;
     struct stream_out *out = hashmapGet(adev->out_bus_stream_map, (void *)bus_address);
 
-    ALOGE("%s() %d", __func__, __LINE__);
     if (out) {
         pthread_mutex_lock(&out->lock);
         int gainIndex = (config->gain.values[0] - out->gain_stage.min_value) /
                         out->gain_stage.step_value;
 
-#ifdef SUPPORT_AUDIO_ADSP
-        platform_adsp_set_volume(adev, bus_address, gainIndex);
+#ifdef SUPPORT_AUDIO_DSP_DEVICE
+        platform_hardware_set_volume(adev, bus_address, gainIndex);
 #else
         platform_software_set_volume(out, config);
 #endif
+
         pthread_mutex_unlock(&out->lock);
-        ALOGD("%s: set audio index: %d on %s", __func__, gainIndex, bus_address);
+        ALOGD("%s(): set %s index to %d", __func__, bus_address, gainIndex);
     } else {
-        ALOGE("%s: can not find output stream by bus_address:%s", __func__, bus_address);
+        ALOGE("%s(): can't find out stream by addr: %s", __func__, bus_address);
         ret = -EINVAL;
     }
 
@@ -4603,6 +5166,7 @@ static void adev_open_init(struct audio_device *adev)
     adev->dev_out[SND_OUT_SOUND_CARD_SPDIF].id = "SPDIF";
     adev->dev_out[SND_OUT_SOUND_CARD_SPDIF_1].id = "SPDIF_1";
     adev->dev_out[SND_OUT_SOUND_CARD_BT].id = "BT";
+    adev->dev_out[SND_OUT_SOUND_CARD_LOW_LATENCY].id = "LOWLATENCY";
     adev->dev_in[SND_IN_SOUND_CARD_MIC].id = "MIC";
     adev->dev_in[SND_IN_SOUND_CARD_BT].id = "BT";
     adev->owner[0] = NULL;
@@ -4673,6 +5237,9 @@ static int adev_open(const hw_module_t* module, const char* name,
     // Initialize the bus address to output stream map
     adev->out_bus_stream_map = hashmapCreate(10, str_hash_fn, str_eq);
 
+    list_init(&adev->mirror_devices.dst.dst_list);
+    adev->mirror_devices.src_address = NULL;
+    adev->mirror_enable = false;
     //adev->ar = audio_route_init(MIXER_CARD, NULL);
     //route_init();
     /* adev->cur_route_id initial value is 0 and such that first device
@@ -4681,11 +5248,6 @@ static int adev_open(const hw_module_t* module, const char* name,
     adev->eq_drc_api = NULL;
 #endif
     *device = &adev->hw_device.common;
-
-#ifdef SUPPORT_AUDIO_ADSP
-    platform_adsp_init(adev);
-#endif
-
 
     adev->bt_wb_speech_enabled = false;
     adev->bt_sco_reroute = 0;

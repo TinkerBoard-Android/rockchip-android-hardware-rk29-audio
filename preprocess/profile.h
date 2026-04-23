@@ -18,7 +18,6 @@
 #define PREPROCESS_PROFILE_H_
 
 struct profile {
-    RKAUDIOParam param;
     int rate;
     int frames;
     int channels;

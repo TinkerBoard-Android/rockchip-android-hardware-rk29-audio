@@ -21,6 +21,8 @@
 
 struct algo {
     void *handle;
+    FILE *fd_input;
+    FILE *fd_output;
     unsigned int channels;
     unsigned int frames;
     pthread_mutex_t lock;

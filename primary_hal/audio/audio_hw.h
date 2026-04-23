@@ -78,6 +78,16 @@
 #include "voice/voice.h"
 #include <cutils/list.h>
 
+/* Audio HAL HFP */
+#ifdef SUPPORT_AUDIO_HAL_HFP_HF
+#include "audio_hw_hfp.h"
+#endif
+
+/* Audio DSP Platform */
+#ifdef SUPPORT_AUDIO_DSP_DEVICE
+#include "platform_dsp.h"
+#endif
+
 #define AUDIO_HAL_VERSION "ALSA Audio Version: V1.1.0"
 
 #define PCM_DEVICE 0
@@ -112,6 +122,20 @@
 #define HW_PARAMS_FLAG_LPCM 0
 #define HW_PARAMS_FLAG_NLPCM 1
 
+/* virtual card & node */
+#define SND_OUT_VIRTUAL_CARD_SPEAKER (100)
+
+#define SND_OUT_VIRTUAL_NODE_SPEAKER_0 (0)      // for Media
+#define SND_OUT_VIRTUAL_NODE_SPEAKER_1 (1)      // for Nav
+#define SND_OUT_VIRTUAL_NODE_SPEAKER_2 (2)      // for Sys
+#define SND_OUT_VIRTUAL_NODE_SPEAKER_3 (3)      // for Call
+#define SND_OUT_VIRTUAL_NODE_SPEAKER_4 (4)
+#define SND_OUT_VIRTUAL_NODE_SPEAKER_5 (5)      // Screen_1
+#define SND_OUT_VIRTUAL_NODE_SPEAKER_6 (6)      // Screen_2
+#define SND_OUT_VIRTUAL_NODE_SPEAKER_7 (7)      // Screen_3
+
+#define SND_IN_VIRTUAL_NODE_MIC_0      (0)     // APP record
+
 #define ARRAY_SIZE(a) (sizeof(a) / sizeof((a)[0]))
 
 enum output_type {
@@ -135,6 +159,8 @@ enum snd_out_sound_cards {
     SND_OUT_SOUND_CARD_SPDIF,
     SND_OUT_SOUND_CARD_SPDIF_1,
     SND_OUT_SOUND_CARD_BT,
+    SND_OUT_SOUND_CARD_LOW_LATENCY,
+    SND_OUT_SOUND_CARD_TDM,
     SND_OUT_SOUND_CARD_MAX,
 };
 
@@ -143,6 +169,7 @@ enum snd_in_sound_cards {
     SND_IN_SOUND_CARD_MIC = 0,
     SND_IN_SOUND_CARD_BT,
     SND_IN_SOUND_CARD_HDMI,
+    SND_IN_SOUND_CARD_LOW_LATENCY,
     SND_IN_SOUND_CARD_MAX,
 };
 
@@ -158,6 +185,16 @@ struct dev_info
     int card;
     int device;
     int score;
+};
+
+struct mirror_dst {
+    char *dst_address;
+    struct listnode dst_list;
+};
+
+struct mirror_para {
+    char *src_address;
+    struct mirror_dst dst;
 };
 
 struct audio_device {
@@ -196,12 +233,9 @@ struct audio_device {
     struct dev_info dev_out[SND_OUT_SOUND_CARD_MAX];
     struct dev_info dev_in[SND_IN_SOUND_CARD_MAX];
 
-    /*for bt hfp*/
-    pthread_t hfp_uplink_thread;
-    pthread_t hfp_downlink_thread;
-    bool hfp_enable;
-    float hfp_volume;
-
+#ifdef SUPPORT_AUDIO_HAL_HFP_HF
+    struct audio_hfp hfp;
+#endif
 
     bool bt_wb_speech_enabled;
     unsigned int bt_sco_reroute;
@@ -213,6 +247,8 @@ struct audio_device {
     struct listnode input_stream_list;
 
     struct voice voice;
+    struct mirror_para mirror_devices;
+    bool mirror_enable;
 };
 
 struct stream_out {
@@ -269,8 +305,11 @@ struct stream_out {
     int num_configs;
 
     const char *address;
+    char *mirror_dst_address[SND_OUT_SOUND_CARD_MAX];
     struct audio_gain gain_stage;
     float amplitude_ratio;
+    bool  playback_started;
+    bool  mmap_noirq_mode;
 };
 
 struct stream_in {
@@ -306,9 +345,12 @@ struct stream_in {
     int start_checkcount;
     uint64_t frames_read;
 
+    const char *address;
+
     audio_io_handle_t handle; // Unique identifier for a stream
     audio_patch_handle_t patch_handle; // Patch handle for this stream
     struct listnode list_node;
+    bool capture_started;
 };
 
 #define STRING_TO_ENUM(string) { #string, string }
